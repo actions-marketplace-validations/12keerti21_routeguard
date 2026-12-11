@@ -39,6 +39,21 @@ function inputOf(node, inits, req, seen = new Set()) {
 
 // API7: the server fetches a URL the client chose, so it can be pointed at internal services
 // or the cloud metadata endpoint
+const SAFE_WRAP = /^(encodeURIComponent|encodeURI|escape|parseInt|parseFloat|Number|Math\.\w+|Boolean)$/
+function encodedOnly(arg, inits, reads) {
+	const node = arg?.type === "Identifier" ? inits.get(arg.name) : arg
+	if (node?.type !== "TemplateLiteral") return false
+	// the query string starts before any client value
+	const head = node.quasis[0].value.cooked
+	if (!/^https?:\/\/[^/?#]+\/[^?]*\?/.test(head)) return false
+	return node.expressions.every(e => {
+		if (!reads(e)) return true
+		const inner = e.type === "Identifier" ? inits.get(e.name) : e
+		const wrapped = n => isCallNode(n) && SAFE_WRAP.test(calleeName(n) === "max" || calleeName(n) === "min" ? `Math.${calleeName(n)}` : calleeName(n))
+		return wrapped(e) || wrapped(inner)
+	})
+}
+
 export function ssrf(route) {
 	if (!route.fn) return null
 	const { reads, inits } = userInput(route.fn)
@@ -56,6 +71,9 @@ export function ssrf(route) {
 
 	const [hit] = hits
 	const fixed = fixedHost(hit.arg, inits)
+	// https://api.giphy.com/…?q=${encodeURIComponent(search)}&limit=${limit}: the host and path are fixed and
+	// every client value is encoded or a number, so it can change only its own parameter
+	if (fixed && encodedOnly(hit.arg, inits, reads)) return null
 	const client = `${calleeObject(hit.call) ? calleeObject(hit.call) + "." : ""}${calleeName(hit.call)}`
 	return {
 		rule: "SSRF",

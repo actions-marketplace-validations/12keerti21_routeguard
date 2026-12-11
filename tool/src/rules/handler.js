@@ -68,7 +68,8 @@ export function dbCalls(fn, pattern) {
 }
 
 // helpers that turn the request into the caller: authenticatedUsers.from(req), jwtFrom(req), getUser(req)
-const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller/i
+// getContextFromReq(req): a request context carries the caller and their organisation
+const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller|context|workspace|tenant|organi[sz]ation/i
 
 function boundNames(id) {
 	if (id.type === "Identifier") return [id.name]
@@ -86,10 +87,14 @@ function identity(fn, route) {
 	const { req, res } = handlerParams(fn)
 	const names = new Set(decoratedParams(fn).callers)
 	const bodyIsCaller = route?.middleware.some(m => APPENDS_USER.test(m)) ?? false
+	// req.member: what this route's login put on the request
+	const fields = route?.callerFields ?? new Set()
 	const isIdentity = n =>
-		(isMember(n, req) && IDENTITY_KEYS.has(n.property.name)) ||
+		(isMember(n, req) && (IDENTITY_KEYS.has(n.property.name) || fields.has(n.property.name))) ||
 		(bodyIsCaller && isMemberNode(n) && isMember(n.object, req, "body") && BODY_USER_FIELD.test(n.property.name ?? "")) ||
 		isMember(n, res, "locals") ||
+		// Koa: ctx.state.user
+		(isMemberNode(n) && isMember(n.object, req, "state") && (IDENTITY_KEYS.has(n.property?.name) || fields.has(n.property?.name))) ||
 		(n.type === "Identifier" && names.has(n.name)) ||
 		(isCallNode(n) &&
 			n.arguments.some(a => a.type === "Identifier" && a.name === req) &&
@@ -110,20 +115,20 @@ function identity(fn, route) {
 				n.id.type === "ObjectPattern" &&
 				n.init.type === "Identifier" &&
 				n.init.name === req &&
-				n.id.properties.some(p => IDENTITY_KEYS.has(p.key?.name))
+				n.id.properties.some(p => IDENTITY_KEYS.has(p.key?.name) || fields.has(p.key?.name))
 			if (fromReq || contains(n.init)) boundNames(n.id).forEach(name => names.add(name))
 		})
 	}
 	return { names, contains }
 }
 
-export function readsIdentity(fn) {
-	const { names, contains } = identity(fn)
+export function readsIdentity(fn, route) {
+	const { names, contains } = identity(fn, route)
 	return names.size > 0 || contains(fn.body)
 }
 
-const ROLE_CALL = /^(require|assert|ensure|check|verify)_?(admin|role|permission|staff|owner)|^is_?(admin|staff|owner)$|^has_?(role|permission)|^authori[sz]e$|^can[A-Z]/i
-const ROLE_FIELD = /^(is_?admin|admin|role|roles|permissions?|is_?staff)$/i
+const ROLE_CALL = /^(require|assert|ensure|check|verify)_?(admin|role|permission|staff|owner|acl|access)|^is_?(admin|staff|owner)$|^has_?\w*(role|permission)|^authori[sz]e$|^can[A-Z]/i
+const ROLE_FIELD = /^(is_?admin|(super_?)?admin|role|roles|permissions?|is_?staff)$/i
 
 // a role checked inside the handler: requireAdmin(req, res), if (req.user.role !== "admin")
 export function checksRoleInline(fn) {

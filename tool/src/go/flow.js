@@ -5,24 +5,29 @@ import { walk, field, lineOf, calleeName, calleeObject, args, paramsOf, stringVa
 
 const DEPTH = 4
 // reads of a path parameter: c.Param("id"), chi.URLParam(r, "id"), r.PathValue("id"), ps.ByName("id")
-export const PARAM_READ = /^(Param|Params|ParamsInt|ParamInt\w*|ParamUint\w*|ParamString|PathParam\w*|PathValue|URLParam\w*|ByName|ParamsID|GetParam)$/
+export const PARAM_READ = /^(Param|Params\w*|ParamInt\w*|ParamUint\w*|ParamString|PathParam\w*|PathValue|URLParam\w*|ByName|ParamsID|GetParam)$/
 // GORM, database/sql, sqlx, the Mongo driver and ent calls that load or change a record
 export const DB_CALL =
 	/^(First|Find|Take|Last|FindOne|FindByID|FindById|FindOneAndUpdate|FindOneAndDelete|FindOneAndReplace|UpdateOne|UpdateByID|DeleteOne|ReplaceOne|Delete|Updates|Update|UpdateColumn|UpdateColumns|Query|QueryRow|QueryContext|QueryRowContext|QueryRowx|Queryx|QueryxContext|QueryRowxContext|Exec|ExecContext|Get|GetContext|Select|SelectContext|NamedExec|NamedExecContext|UpdateOneID|DeleteOneID|Only|OnlyX|Scan|Raw)$/
 // service and repository calls named for a record: GetOrder(id), DeleteArticle(slug), FindByID(id)
-export const RECORD_SERVICE = /^(Get|Find|Fetch|Load|Read|Update|Edit|Patch|Delete|Remove|Destroy|Archive|Lookup|Retrieve)[A-Z_]/
+// ListMemos(ctx, &FindMemo{UID: &uid}) with the id in the filter is a lookup too
+export const RECORD_SERVICE = /^(Get|Find|Fetch|Load|Read|Update|Edit|Patch|Delete|Remove|Destroy|Archive|Lookup|Retrieve|List)[A-Z_]/
 export const DB_WRITE = /^(Create|Save|Insert|InsertOne|InsertMany|Updates|Update|UpdateOne|UpdateMany|Upsert|Exec|ExecContext|NamedExec|NamedExecContext|CreateInBatches|Delete|DeleteOne|DeleteMany)$/
 // the key under which middleware stores the caller: c.Get("userID"), ctx.Value(userKey), c.Locals("user")
 const IDENTITY_KEY = /user|uid|account|member|claims|principal|identity|actor|session|owner|subject|^sub$|caller|auth|viewer|doer|^me$/i
+// keys the app's own login middleware stores the caller under, filled by the mapper
+export const callerKeys = new Set()
 const CONTEXT_GETTER = /^(Get|MustGet|GetString|GetInt\w*|GetUint\w*|GetInt64|Locals|Value|UserValue)$/
 // helpers that return the caller: middleware.UserFromContext(ctx), GetUserID(c), request.UserID(r), jwt.ExtractClaims(c)
 const IDENTITY_FN =
 	/^(get|must|current|load|from|extract|parse|require|auth|session|request)?_?(current|authed|authenticated|logged_?in|signed_?in)?_?(user|account|member|claims|principal|identity|session|caller|actor|viewer|doer)_?(id|from\w*|ctx|context|info|or\w*)?$|user_?from|claims_?from|^(user|claims|session|account)(id)?$|(user|account|member|caller)_?(id)?_?from_?(token|ctx|context|request|claims|session|jwt|header)|^(get_?)?(id|uid)_?from_?(token|ctx|context|claims|jwt|session)$/i
+// fetchCurrentUser, requireCurrentSpaceUser, loadAuthenticatedAccount
+const CURRENT_FN = /(current|authed|authenticated|signed_?in|logged_?in)_?\w*?(user|account|member|principal)(_?id)?$/i
 // fields of the request context that hold the caller: ctx.Doer, c.Session, ctx.User
-const IDENTITY_FIELD = /^(Doer|User|CurrentUser|Session|Claims|Principal|Viewer|AuthUser|SignedUser|Actor|ContextUser|AuthedUser|LoggedUser|UserID|UserId)$/
+export const IDENTITY_FIELD = /^(Doer|User|CurrentUser|Session|Claims|Principal|Viewer|AuthUser|SignedUser|Actor|ContextUser|AuthedUser|LoggedUser|UserID|UserId)$/
 // handler parameters that carry the request, and so the caller
 export const CARRIER_TYPE = /Context|Ctx|http\.Request|context\.Context/
-const CHECK_FN = /can|authori[sz]|check|ensure|verify|assert|require|permit|allow|access|own|belong|member|guard|has[A-Z]/i
+const CHECK_FN = /can|authori[sz]|check|ensure|verify|validate|assert|require|permit|allow|access|own|belong|member|guard|has[A-Z]/i
 // an action the caller takes on a record they may read: follow a user, favourite an article
 const CALLER_ACTION = /^(create|save|insert|add|follow|unfollow|favou?rite|unfavou?rite|like|unlike|subscribe|unsubscribe|join|leave|vote|star|unstar|bookmark|react|pin|unpin|watch|unwatch|mark|remove|delete|unset|unlink|un[A-Z])/i
 const READ_SINK = /\[…\]$|^(First|Find|Take|Last|FindOne|FindByID|FindById|Get|GetContext|Select|SelectContext|Query\w*|Only|OnlyX|Scan|Raw|Count)$|^(Get|Find|Fetch|Load|Read|Lookup|Retrieve)[A-Z_]/
@@ -72,7 +77,17 @@ export function traceGo(route) {
 			})
 			return found
 		}
+		// grpc-gateway: request.Name, request.Memo.Name, request.GetName() carry the URL's {name}
+		const grpcRequest = route.go.grpcRequest
+		const readsField = n => {
+			if (!grpcRequest) return false
+			const sel = n.type === "call_expression" && /^Get\w+$/.test(calleeName(n)) && !args(n).length ? field(n, "function") : n
+			if (sel?.type !== "selector_expression") return false
+			const name = field(sel, "field").text.replace(/^Get/, "").toLowerCase()
+			return rootName(sel) === grpcRequest && params.some(p => p.toLowerCase() === name)
+		}
 		const readsParam = n => {
+			if (readsField(n)) return true
 			if (n.type === "call_expression" && PARAM_READ.test(calleeName(n))) {
 				const name = args(n).map(a => stringValue(a, ctx.consts)).find(v => v !== null)?.replace(/^:/, "")
 				return name !== undefined && (params.length === 0 || params.includes(name))
@@ -92,9 +107,10 @@ export function traceGo(route) {
 				if (CONTEXT_GETTER.test(name)) {
 					const key = args(n)[0]
 					const keyText = key ? stringValue(key, ctx.consts) ?? key.text : ""
-					return IDENTITY_KEY.test(keyText)
+					return IDENTITY_KEY.test(keyText) || callerKeys.has(keyText) || callerKeys.has(key?.text)
 				}
-				return IDENTITY_FN.test(name)
+				// r.userFilter(), scopeToOwner(…): the repository limits the query to the caller
+				return IDENTITY_FN.test(name) || CURRENT_FN.test(name) || /^(user|owner|tenant|account|member|org)_?(filter|scope)\w*$/i.test(name)
 			}
 			if (n.type === "selector_expression" && IDENTITY_FIELD.test(field(n, "field").text)) {
 				const root = rootName(n)
@@ -116,7 +132,7 @@ export function traceGo(route) {
 					if (has(r, "caller")) targets.forEach(t => state.caller.add(t))
 					else if (has(r, "id")) {
 						// a call that takes the id returns the record: o, err := svc.GetOrder(id)
-						const kind = r.type === "call_expression" && !readsParam(r) && !PARAM_READ.test(calleeName(r)) && !/^(Atoi|Parse\w*|ParseInt|ParseUint|FromString|MustParse|ObjectIDFromHex|Trim\w*|ToLower|ToUpper|String|Unescape|PathUnescape|QueryUnescape|Sprint\w*)$/.test(calleeName(r)) ? "record" : "id"
+						const kind = r.type === "call_expression" && !readsParam(r) && !PARAM_READ.test(calleeName(r)) && !/^(Atoi|Parse\w*|ParseInt|ParseUint|FromString|MustParse|ObjectIDFromHex|Trim\w*|ToLower|ToUpper|String|Unescape|PathUnescape|QueryUnescape|Sprint\w*|Extract\w*|\w*(UID|ID|Id|Name)From\w*)$/.test(calleeName(r)) ? "record" : "id"
 						targets.forEach(t => state[kind].add(t))
 					} else if (has(r, "record")) targets.forEach(t => state.record.add(t))
 					else if (r.type === "call_expression" && readsParamInside(r, local, file)) targets.forEach(t => state.id.add(t))
@@ -140,13 +156,25 @@ export function traceGo(route) {
 			const hasId = has(top, "id")
 			const hasRecord = has(top, "record")
 			const hasCaller = has(top, "caller")
-			if (CHECK_FN.test(name) && (hasId || hasRecord) && hasCaller) result.guarded = true
+			// checkAttachmentPermission(ctx, r, attachment): the check reads the caller from the request it is given
+			const passesRequest = args(n).some(a => a.type === "identifier" && state.carriers.has(a.text))
+			if (CHECK_FN.test(name) && (hasId || hasRecord) && (hasCaller || passesRequest)) result.guarded = true
+			// validateRunID(ctx): the check reads the URL's id from the request itself and ties it to the caller
+			if (CHECK_FN.test(name) && passesRequest && !hasId && readsParamInside(n, local, file)) result.guarded = true
+			// GetSpaceMembership(ctx, &Find{SpaceID: space.ID, UserID: user.ID}): the record looked up together with the caller
+			if (hasRecord && hasCaller && (RECORD_SERVICE.test(name) || DB_CALL.test(name))) result.guarded = true
 			if (CALLER_ACTION.test(name) && hasCaller && !isIdentity(n)) result.callerAction = true
 			if (/^(Create|Insert|InsertOne|Save|SaveOne|CreateInBatches)$|^(Create|Insert|Add)[A-Z]/.test(name)) result.creates = true
 			if (!hasId) return
 			const sqlScoped = args(top).some(a => OWNER_SQL.test(stringValue(a) ?? "")) && hasCaller
+			// GetMilestoneByRepoID(c.Repo.Repository.ID, id): limited to the parent the route's middleware loaded and checked
+			let parentScoped = false
+			walk(top, a => {
+				if (parentScoped || a.type !== "selector_expression") return
+				if (state.carriers.has(rootName(a)) && (a.text.match(/\./g) ?? []).length >= 2 && !IDENTITY_FIELD.test(field(a, "field").text) && /\.(ID|Id)$/.test(a.text)) parentScoped = true
+			})
 			if (DB_CALL.test(name) && n === top && !(depth < DEPTH && ctx.resolveTyped(n, local, file).length)) {
-				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped })
+				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped || parentScoped })
 				// db.First(&order, id): order now holds the record
 				for (const a of args(n)) if (a.type === "unary_expression") state.record.add(a.namedChildren[0].text)
 				return
@@ -154,6 +182,11 @@ export function traceGo(route) {
 			if (n !== top && DB_CALL.test(calleeName(top))) return
 			// logging and error wrapping only mention the id
 			if (LOG_CALL.test(name) || /^(log|logger|logging|slog|zap|logrus|errors|fmt)$/i.test(objectRoot ?? "")) return
+			// s.driver.ListMemos(ctx, find): the storage layer behind it builds SQL the id is lost in, so stop here
+			if (RECORD_SERVICE.test(name) && /(^|\.)(driver|db|database|storage|dao|queries)$/i.test(calleeObject(n)?.text ?? "")) {
+				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped || parentScoped })
+				return
+			}
 			// a function of our own: follow the id into it
 			const targets = depth < DEPTH ? ctx.resolveCall(n, local, file) : []
 			if (targets.length) {
@@ -164,7 +197,9 @@ export function traceGo(route) {
 					a.forEach((arg, i) => {
 						const p = ps[i]
 						if (!p?.name) return
-						if (has(arg, "caller")) next.caller.add(p.name)
+						// the checked parent's id scopes the query inside like the caller would
+						const parentArg = arg.type === "selector_expression" && state.carriers.has(rootName(arg)) && (arg.text.match(/\./g) ?? []).length >= 2 && !IDENTITY_FIELD.test(field(arg, "field").text) && /\.(ID|Id)$/.test(arg.text)
+						if (has(arg, "caller") || parentArg) next.caller.add(p.name)
 						else if (has(arg, "id")) next.id.add(p.name)
 						else if (has(arg, "record")) next.record.add(p.name)
 						if (CARRIER_TYPE.test(p.type) && arg.type === "identifier" && (state.carriers.has(arg.text) || /^(ctx|c|r|req|context)$/.test(arg.text))) next.carriers.add(p.name)
@@ -182,8 +217,10 @@ export function traceGo(route) {
 			if (RECORD_SERVICE.test(name) || DB_CALL.test(name)) {
 				// an interface method we cannot open: it may read the caller from the context it is given
 				const passesCarrier = args(n).some(a => a.type === "identifier" && state.carriers.has(a.text))
-				if (passesCarrier && !hasCaller) result.unknown = true
-				else result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped })
+				// s.driver.ListMemos(ctx, find): a storage layer takes ctx for cancellation, not for the caller
+				const storage = /(^|\.)(driver|db|database|store|storage|repo\w*|dao|queries|q|tx)$/i.test(calleeObject(n)?.text ?? "")
+				if (passesCarrier && !hasCaller && !storage) result.unknown = true
+				else result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped || parentScoped })
 			}
 		})
 		return result

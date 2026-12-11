@@ -2,10 +2,12 @@
 // operator paths, inventory) are shared with the Express rules.
 import path from "node:path"
 import { walk, field, lineOf, calleeName, calleeObject, args, paramsOf, stringValue, baseType, qualType } from "./ast.js"
-import { traceGo, DB_WRITE, CARRIER_TYPE } from "./flow.js"
+import { traceGo, DB_WRITE, CARRIER_TYPE, DB_CALL, RECORD_SERVICE, PARAM_READ, IDENTITY_FIELD } from "./flow.js"
 
 const RECORD_PARAM = /(id|ids|uuid|guid|pk|key|slug|code|token|hash|ref|no|num|number|name|user|email|handle|sid)$/i
 const SECRET_PARAM = /token|code|hash|secret|otp|nonce|signature|key|session/i
+// /sd/:share_id, /invite/:invite_code: a share link is handed out to be opened by whoever holds it
+const SHARE_PARAM = /^(share|shared\w*|invite|public\w*|link)_?(id|uuid|code|key|token)?$/i
 const SENSITIVE_FIELD = /^(is_?admin|admin|role|roles|permissions?|is_?verified|verified|credit|credits|balance|owner|owner_?id|user_?id|tenant_?id|org_?id|is_?staff|is_?superuser)$/i
 const SECRET_FIELD = /^(password|passwd|password_?hash|hashed_?password|pass_?hash|salt|secret|client_?secret|api_?key|private_?key|refresh_?token|reset_?token|otp|otp_?secret|totp_?secret|mfa_?secret|two_?factor_?secret|ssn)$/i
 const BIND = /^(ShouldBind\w*|Bind\w*|BodyParser|Decode|Unmarshal|DecodeJSON|ReadJSON|ParseBody)$/
@@ -55,12 +57,17 @@ export function bolaGo(route) {
 	if (!/[:{]/.test(route.path) || !route.go.fn || hasRole(route)) return null
 	if (!route.auth && (route.method === "GET" || route.method === "HEAD")) return null
 	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
-	if (params.length && params.every(p => SECRET_PARAM.test(p))) return null
+	if (params.length && params.every(p => SECRET_PARAM.test(p) || SHARE_PARAM.test(p))) return null
+	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)|\.(png|jpe?g|gif|svg|ico|webp)(\/|$)/i.test(route.path)) return null
 	// /hooks/{id}: an incoming webhook is reached by its unguessable id, which is the credential
 	if (/\/(hooks?|webhooks?|callbacks?)\//i.test(route.path) && !route.auth) return null
 	// a signed URL or a capability check in front: the link itself is the credential
 	if (route.middleware.some(m => /signed_?url|signature|hmac|capabilit|has_?uuid|verify_?sig/i.test(m))) return null
-	if (!params.some(p => RECORD_PARAM.test(p))) return null
+	// /editorconfig/{filename}, /download/:filename: a file inside something already authorised, not a record id
+	if (!params.some(p => RECORD_PARAM.test(p) && !/^(file_?name|path|filepath|file_?path)$/i.test(p))) return null
+	// GET /profiles/:username: a public profile page
+	if (["GET", "HEAD"].includes(route.method) && /\/profiles?\/[:{]\w+[}]?$/i.test(route.path)) return null
 	const trace = traceGo(route)
 	if (trace.scoped !== false) return null
 	const { at } = trace
@@ -84,10 +91,13 @@ export function bflaGo(route) {
 	const { fn } = route.go
 	const writes = []
 	let identity = false
+	// func postUserAccessToken(c flamego.Context, viewer *database.User, …): the caller handed in by the framework
+	const callerParams = paramsOf(fn.node).filter(p => p.name && /User|Session|Claims|Principal|Identity|Account/.test(p.type) && !CARRIER_TYPE.test(p.type)).map(p => p.name)
 	walk(field(fn.node, "body"), n => {
 		if (n.type !== "call_expression") return
 		const name = calleeName(n)
 		if (/^(Create|Save|Insert|InsertOne|InsertMany|CreateInBatches)$/.test(name)) writes.push({ name, line: lineOf(n) })
+		if (callerParams.some(p => new RegExp(`\\b${p}\\b`).test(args(n).map(a => a.text).join(",")))) identity = true
 		if (/user|claims|session|principal|caller|doer|account/i.test(n.text.split("(")[0]) || /"(user\w*|uid|claims|session)"/i.test(args(n)[0]?.text ?? "")) identity = true
 	})
 	if (writes.length === 0 || identity || /user|claims|session|doer/i.test(field(fn.node, "body").text.match(/c\.(Get|MustGet|Locals)\([^)]*\)|ctx\.\w+|Value\([^)]*\)/g)?.join(" ") ?? "")) return null
@@ -168,14 +178,26 @@ export function dataExposureGo(route) {
 		const loopVars = field(range, "left")?.namedChildren.map(c => c.text) ?? []
 		if (loopVars.some(v => shaped.has(v))) shaped.add(field(range, "right")?.text)
 	})
-	// share.Password = "": the secret is cleared before the answer
+	// share.Password = "": the secret is cleared before the answer, here or one call down
+	// (h.CreateShareToken(share) clears it, webhook.Create() calls maskCredentials())
 	const cleared = new Set()
+	let masked = false
+	const clearsIn = body =>
+		walk(body, n => {
+			if (n.type === "call_expression" && /mask|redact|scrub|sanitiz|strip\w*Secret|hide\w*Secret/i.test(calleeName(n))) masked = true
+			if (n.type !== "assignment_statement") return
+			const right = field(n, "right").namedChildren[0]?.text
+			if (!['""', "nil", "''"].includes(right)) return
+			for (const l of field(n, "left").namedChildren) if (l.type === "selector_expression") cleared.add(field(l, "field").text)
+		})
+	clearsIn(field(fn.node, "body"))
 	walk(field(fn.node, "body"), n => {
-		if (n.type !== "assignment_statement") return
-		const right = field(n, "right").namedChildren[0]?.text
-		if (!['""', "nil", "''"].includes(right)) return
-		for (const l of field(n, "left").namedChildren) if (l.type === "selector_expression") cleared.add(field(l, "field").text)
+		if (n.type !== "call_expression") return
+		for (const target of ctx.resolveCall(n, local, fn.file)) clearsIn(field(target.node, "body"))
 	})
+	if (masked) return null
+	// /totp/enroll, /oauth/apps/register: the caller is shown their own new secret, once, on purpose
+	if (/\/(enroll|enrol|register|setup|generate)$/i.test(route.path)) return null
 	let hit = null
 	walk(field(fn.node, "body"), n => {
 		if (hit || n.type !== "call_expression" || !RESPOND.test(calleeName(n))) return
@@ -296,7 +318,123 @@ export function ssrfGo(route) {
 	}
 }
 
-export const GO_RULES = [bolaGo, bflaGo, massAssignmentGo, dataExposureGo, ssrfGo]
+// /repos/:owner/:repo/comments/:id: the role is checked on the repository in the URL, but the comment
+// is loaded by its own id and never tied to that repository, so a role in one parent reaches another's records
+export function crossParentGo(route) {
+	const fn = route.go.fn
+	if (!fn?.node || !route.auth) return null
+	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
+	const child = params.at(-1)
+	// an id names a child record; a file or user name under /:owner is not one
+	if (params.length < 2 || !/(^|_)(id|uuid|guid|pk|index)$|[a-z](Id|ID)$/i.test(child ?? "") || SECRET_PARAM.test(child)) return null
+	// site administrators reach every parent on purpose
+	if (/(^|\/)-?\/?admin\//.test(route.path)) return null
+	const carriers = new Set(paramsOf(fn.node).filter(p => CARRIER_TYPE.test(p.type)).map(p => p.name))
+	const paramName = n => args(n).map(a => stringValue(a, route.go.ctx.consts)).find(v => v !== null)?.replace(/^:/, "")
+	const childVars = new Set()
+	// w *database.Webhook, rc *repoAdminContext: what the middleware loaded from the URL, handed in
+	const parentVars = new Set(paramsOf(fn.node).filter(p => p.name && !CARRIER_TYPE.test(p.type) && !/Logger|log\.|Writer|Request|Response|Render|Session|Form|Option/.test(p.type)).map(p => p.name))
+	const reads = (node, kind) => {
+		let found = false
+		walk(node, n => {
+			if (found) return
+			if (n.type === "call_expression" && PARAM_READ.test(calleeName(n))) {
+				const name = paramName(n)
+				if (kind === "child" ? name === child : name && name !== child && params.includes(name)) found = true
+			}
+			if (n.type === "identifier" && (kind === "child" ? childVars : parentVars).has(n.text)) found = true
+			// ctx.Repo.Repository.ID: the parent the middleware loaded from the URL
+			if (kind === "parent" && n.type === "selector_expression" && carriers.has(n.namedChildren[0]?.text) && !IDENTITY_FIELD.test(field(n, "field")?.text ?? "") && /^[A-Z]/.test(field(n, "field")?.text ?? "") && n.parent?.type !== "call_expression") found = true
+		})
+		return found
+	}
+	const body = field(fn.node, "body")
+	const lookups = []
+	for (let pass = 0; pass < 2; pass++)
+		walk(body, n => {
+			if (!["short_var_declaration", "assignment_statement"].includes(n.type)) return
+			const left = field(n, "left")?.namedChildren ?? []
+			const right = field(n, "right")
+			if (!right) return
+			const names = left.filter(x => x.type === "identifier" && x.text !== "_" && x.text !== "err").map(x => x.text)
+			// _, runID, ok := validateRunID(ctx): a variable named for a parent parameter holds it
+			const norm = x => x.toLowerCase().replace(/_/g, "")
+			names.filter(x => params.slice(0, -1).some(p => norm(p) === norm(x))).forEach(x => parentVars.add(x))
+			const parent = reads(right, "parent")
+			const ofChild = reads(right, "child")
+			if (parent) names.forEach(x => parentVars.add(x))
+			else if (ofChild) {
+				const call = right.namedChildren.find(x => x.type === "call_expression")
+				const name = call ? calleeName(call) : ""
+				// a loaded record is not an id: project.GetColumns() reads the project, not the URL
+				const conversion = /^(Atoi|Parse\w*|FromString|MustParse|ObjectIDFromHex|Trim\w*|ToLower|ToUpper|String|Unescape|PathUnescape|QueryUnescape|Sprint\w*|Int64|Uint64)$/.test(name)
+				if (call && !PARAM_READ.test(name) && !conversion && !(DB_CALL.test(name) || RECORD_SERVICE.test(name))) return
+				if (call && !PARAM_READ.test(name) && (DB_CALL.test(name) || RECORD_SERVICE.test(name))) {
+					// GetProjectByIDAndOwner(ctx, id, ctx.ContextUser.ID): the lookup itself is scoped
+					const scopedBy = args(call).some(a => a.type === "selector_expression" && carriers.has(rootIdentifier(a)))
+					if (pass === 1 && !scopedBy) lookups.push({ call, record: names[0], name })
+				} else names.forEach(x => childVars.add(x))
+			}
+		})
+	// GetRepoHook(ctx, repo.ID, hookID): the id was checked against the parent once, so later lookups are fine
+	let validated = false
+	walk(body, n => {
+		if (!validated && n.type === "call_expression" && (DB_CALL.test(calleeName(n)) || RECORD_SERVICE.test(calleeName(n))) && args(n).some(a => reads(a, "child")) && args(n).some(a => reads(a, "parent"))) validated = true
+	})
+	if (validated) return null
+	// the checks run on the URL's parent: a variable loaded from it, or c.Repo.IsAdmin() on the request context
+	if (!lookups.length || (!parentVars.size && !reads(body, "parent"))) return null
+	// comment.IssueID != issue.ID, or a check handed both: the record is tied to the parent
+	// issue := GetIssueByID(comment.IssueID) and then issue.RepoID != repo.ID ties the comment too
+	const derived = record => {
+		const names = new Set([record])
+		for (let pass = 0; pass < 2; pass++)
+			walk(body, n => {
+				if (!["short_var_declaration", "assignment_statement"].includes(n.type) || !field(n, "right")) return
+				if (identifiersIn(field(n, "right")).some(x => names.has(x))) field(n, "left").namedChildren.filter(x => x.type === "identifier" && x.text !== "err").forEach(x => names.add(x.text))
+			})
+		return names
+	}
+	const tied = record => {
+		const names = derived(record)
+		const mentions = node => identifiersIn(node).some(x => names.has(x))
+		let found = false
+		walk(body, n => {
+			if (found) return
+			if (n.type === "binary_expression" && ["==", "!="].includes(field(n, "operator")?.text) && mentions(n) && reads(n, "parent")) found = true
+			// project.CanBeAccessedByOwnerRepo(owner, ctx.Repo.Repository): the record checks itself against the parent
+			if (n.type === "call_expression" && (args(n).some(mentions) || mentions(field(n, "function")?.namedChildren[0] ?? n)) && args(n).some(a => reads(a, "parent"))) found = true
+		})
+		return found
+	}
+	const loose = lookups.find(l => l.record && !tied(l.record))
+	if (!loose) return null
+	return {
+		rule: "BOLA",
+		owasp: "API1:2023 Broken Object Level Authorization (cross-parent)",
+		severity: ["PUT", "PATCH", "DELETE", "POST"].includes(route.method) ? "HIGH" : "MEDIUM",
+		route: `${route.method} ${route.path}`,
+		where: where(route, fn.file, lineOf(loose.call)),
+		message: `${loose.name} loads the ${child} by its own id, and nothing ties it to the parent in the URL that the checks run on, so a right in one parent reaches another's records.`,
+		fix: `Load it within the parent (WHERE id = ? AND parent_id = ?), or compare ${loose.record}'s parent id with the URL's before acting.`
+	}
+}
+
+const rootIdentifier = node => {
+	let n = node
+	while (n?.type === "selector_expression") n = n.namedChildren[0]
+	return n?.type === "identifier" ? n.text : null
+}
+
+const identifiersIn = node => {
+	const out = []
+	walk(node, n => {
+		if (n.type === "identifier") out.push(n.text)
+	})
+	return out
+}
+
+export const GO_RULES = [bolaGo, crossParentGo, bflaGo, massAssignmentGo, dataExposureGo, ssrfGo]
 
 const randomIds = route => {
 	const params = (route.path.match(/[:{<](?:\w+:)?(\w+)/g) ?? []).map(p => p.replace(/^[:{<](\w+:)?/, ""))

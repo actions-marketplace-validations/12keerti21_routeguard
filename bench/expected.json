@@ -1,0 +1,522 @@
+{
+	"go/OWASP_crAPI": {
+		"routes": 38,
+		"findings": {
+			"HIGH BOLA PUT /workshop/api/mechanic/service_request/{service_request_id}": "tp",
+			"HIGH JWT (app-wide)": "fp",
+			"MEDIUM BOLA GET /community/api/v2/community/posts/{postID}": "fp",
+			"MEDIUM BOLA GET /workshop/api/mechanic/mechanic_report": "tp",
+			"MEDIUM BOLA GET /workshop/api/mechanic/service_request/{service_request_id}/comment": "tp",
+			"MEDIUM BUSINESS_FLOW POST /community/api/v2/coupon/new-coupon": "tp",
+			"MEDIUM BUSINESS_FLOW POST /community/api/v2/coupon/validate-coupon": "tp",
+			"MEDIUM BUSINESS_FLOW POST /workshop/api/shop/orders": "fp",
+			"MEDIUM BUSINESS_FLOW POST /workshop/api/shop/orders/return_order": "fp",
+			"MEDIUM BUSINESS_FLOW POST /workshop/api/shop/orders/{order_id}": "fp",
+			"MEDIUM BUSINESS_FLOW PUT /workshop/api/shop/orders": "fp",
+			"MEDIUM BUSINESS_FLOW PUT /workshop/api/shop/orders/{order_id}": "tp",
+			"MEDIUM ERROR_LEAK (app-wide)": "fp",
+			"MEDIUM JWT (app-wide)": "fp",
+			"MEDIUM RATE_LIMIT POST /workshop/api/mechanic/signup": "tp"
+		}
+	},
+	"go/alpody_golang-fiber-realworld-example-app": {
+		"routes": 20,
+		"findings": {
+			"MEDIUM BOLA GET /api/articles/:slug": "fp",
+			"MEDIUM BOLA GET /api/articles/:slug/comments": "fp",
+			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
+		}
+	},
+	"go/binwiederhier_ntfy": {
+		"routes": 13,
+		"findings": {}
+	},
+	"go/go-gitea_gitea": {
+		"routes": 1222,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /user/forgot_password": "tp",
+			"MEDIUM RATE_LIMIT POST /user/link_account_signin": "tp",
+			"MEDIUM RATE_LIMIT POST /user/link_account_signup": "tp",
+			"MEDIUM RATE_LIMIT POST /user/login": "tp",
+			"MEDIUM RATE_LIMIT POST /user/sign_up": "tp"
+		}
+	},
+	"go/go-vikunja_vikunja": {
+		"routes": 202,
+		"findings": {}
+	},
+	"go/gothinkster_golang-gin-realworld-example-app": {
+		"routes": 27,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
+		}
+	},
+	"go/gotify_server": {
+		"routes": 46,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /auth/local/login": "tp"
+		}
+	},
+	"go/knadh_listmonk": {
+		"routes": 191,
+		"findings": {}
+	},
+	"go/mattermost_mattermost": {
+		"routes": 843,
+		"findings": {
+			"HIGH SSRF GET /api/v4/redirect_location": "fp",
+			"MEDIUM RATE_LIMIT POST /api/v4/users/password/reset": "fp"
+		}
+	},
+	"go/miniflux_v2": {
+		"routes": 179,
+		"findings": {
+			"MEDIUM DATA_EXPOSURE GET /v1/feeds/{feedID}": "fp",
+			"MEDIUM RATE_LIMIT POST /accounts/ClientLogin": "tp"
+		}
+	},
+	"go/photoprism_photoprism": {
+		"routes": 183,
+		"findings": {
+			"HIGH BOLA DELETE /<conf.BaseUri>/users/:uid/grants/:grant": "fp"
+		}
+	},
+	"go/usememos_memos": {
+		"routes": 103,
+		"findings": {}
+	},
+	"go/woodpecker-ci_woodpecker": {
+		"routes": 182,
+		"findings": {
+			"HIGH BFLA GET /<server.Config.Server.RootPath>/api/secrets": "fp",
+			"HIGH BFLA GET /<server.Config.Server.RootPath>/api/secrets/:secret": "fp",
+			"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/forges/:forge_id": "fp"
+		}
+	},
+	"go/xesina_golang-echo-realworld-example-app": {
+		"routes": 20,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
+		}
+	},
+	"py/CTFd_CTFd": {
+		"routes": 245,
+		"findings": {}
+	},
+	"py/dolevf_Damn-Vulnerable-GraphQL-Application": {
+		"routes": 11,
+		"findings": {
+			"HIGH JWT (app-wide)": "tp"
+		}
+	},
+	"py/getredash_redash": {
+		"routes": 132,
+		"findings": {
+			"MEDIUM DATA_EXPOSURE GET /api/alerts/{alert_id}": "fp",
+			"MEDIUM DATA_EXPOSURE POST /api/alerts": "fp",
+			"MEDIUM DATA_EXPOSURE POST /api/alerts/{alert_id}": "fp",
+			"MEDIUM DATA_EXPOSURE POST /api/dashboards/{dashboard_id}/share": "fp"
+		}
+	},
+	"py/gothinkster_django-realworld-example-app": {
+		"routes": 20,
+		"findings": {
+			"HIGH BOLA DELETE /api/articles/{article_slug}/comments/{comment_pk}": "tp",
+			"HIGH BOLA PUT /api/articles/{slug}": "tp",
+			"HIGH JWT (app-wide)": "tp",
+			"MEDIUM ERROR_LEAK (app-wide)": "tp",
+			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
+		}
+	},
+	"py/healthchecks_healthchecks": {
+		"routes": 177,
+		"findings": {}
+	},
+	"py/mealie-recipes_mealie": {
+		"routes": 285,
+		"findings": {
+			"MEDIUM ERROR_LEAK (app-wide)": "fp",
+			"MEDIUM RATE_LIMIT POST /api/users/forgot-password": "tp",
+			"MEDIUM RATE_LIMIT POST /api/users/register": "tp",
+			"MEDIUM RATE_LIMIT POST /api/users/reset-password": "fp"
+		}
+	},
+	"py/netbox-community_netbox": {
+		"routes": 948,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /login": "tp"
+		}
+	},
+	"py/nsidnev_fastapi-realworld-example-app": {
+		"routes": 19,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
+		}
+	},
+	"py/paperless-ngx_paperless-ngx": {
+		"routes": 109,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/profile/totp": "fp"
+		}
+	},
+	"py/tiangolo_full-stack-fastapi-template": {
+		"routes": 23,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/v1/password-recovery/{email}": "tp",
+			"MEDIUM RATE_LIMIT POST /api/v1/reset-password": "fp",
+			"MEDIUM RATE_LIMIT POST /api/v1/users/signup": "tp"
+		}
+	},
+	"py/wagtail_wagtail": {
+		"routes": 190,
+		"findings": {}
+	},
+	"py/we45_Vulnerable-Flask-App": {
+		"routes": 12,
+		"findings": {
+			"HIGH JWT (app-wide)": "tp",
+			"MEDIUM BOLA GET /get/{cust_id}": "tp",
+			"MEDIUM BOLA POST /fetch/customer": "tp",
+			"MEDIUM DATA_EXPOSURE GET /get/{cust_id}": "tp",
+			"MEDIUM DATA_EXPOSURE POST /fetch/customer": "tp",
+			"MEDIUM RATE_LIMIT POST /login": "tp"
+		}
+	},
+	"real/NodeBB": {
+		"routes": 100,
+		"findings": {
+			"MEDIUM NON_PROD_ROUTE GET /<prefix>/test": "fp",
+			"MEDIUM RATE_LIMIT POST /login": "fp",
+			"MEDIUM RATE_LIMIT POST /register": "tp"
+		}
+	},
+	"real/actual": {
+		"routes": 68,
+		"findings": {
+			"MEDIUM BFLA GET /metrics": "fp"
+		}
+	},
+	"real/bulletproof-nodejs": {
+		"routes": 6,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /auth/signin": "tp",
+			"MEDIUM RATE_LIMIT POST /auth/signup": "tp"
+		}
+	},
+	"real/directus": {
+		"routes": 285,
+		"findings": {}
+	},
+	"real/etherpad-lite": {
+		"routes": 40,
+		"findings": {}
+	},
+	"real/express-rest-boilerplate": {
+		"routes": 15,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /v1/auth/login": "tp",
+			"MEDIUM RATE_LIMIT POST /v1/auth/register": "tp",
+			"MEDIUM RATE_LIMIT POST /v1/auth/reset-password": "tp",
+			"MEDIUM RATE_LIMIT POST /v1/auth/send-password-reset": "tp"
+		}
+	},
+	"real/ghost": {
+		"routes": 335,
+		"findings": {}
+	},
+	"real/habitica": {
+		"routes": 2,
+		"findings": {}
+	},
+	"real/hackathon-starter": {
+		"routes": 103,
+		"findings": {}
+	},
+	"real/hedgedoc": {
+		"routes": 56,
+		"findings": {
+			"MEDIUM UNSAFE_CONSUMPTION (app-wide)": "fp"
+		}
+	},
+	"real/juice-shop": {
+		"routes": 124,
+		"findings": {
+			"HIGH BOLA PUT /api/BasketItems/:id": "tp",
+			"HIGH DATA_EXPOSURE GET /rest/saveLoginIp": "tp",
+			"HIGH DATA_EXPOSURE POST /rest/user/reset-password": "tp",
+			"HIGH SSRF POST /profile/image/url": "tp",
+			"MEDIUM BFLA GET /metrics": "tp",
+			"MEDIUM BOLA GET /rest/basket/:id": "tp",
+			"MEDIUM BOLA POST /rest/basket/:id/checkout": "tp",
+			"MEDIUM BUSINESS_FLOW POST /b2b/v2/orders": "tp",
+			"MEDIUM BUSINESS_FLOW POST /rest/basket/:id/checkout": "tp",
+			"MEDIUM BUSINESS_FLOW PUT /rest/basket/:id/coupon/:coupon": "tp",
+			"MEDIUM RATE_LIMIT POST /rest/user/login": "tp"
+		}
+	},
+	"real/kutt": {
+		"routes": 63,
+		"findings": {}
+	},
+	"real/mongo-express": {
+		"routes": 32,
+		"findings": {}
+	},
+	"real/node-express-boilerplate": {
+		"routes": 15,
+		"findings": {}
+	},
+	"real/node-express-realworld-example-app": {
+		"routes": 20,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
+		}
+	},
+	"real/nodejs-backend-architecture-typescript": {
+		"routes": 30,
+		"findings": {}
+	},
+	"real/overleaf": {
+		"routes": 502,
+		"findings": {
+			"HIGH BFLA GET /debug/events": "fp",
+			"MEDIUM BFLA GET /metrics": "fp",
+			"MEDIUM NON_PROD_ROUTE GET /dev/csrf": "fp"
+		}
+	},
+	"real/uptime-kuma": {
+		"routes": 39,
+		"findings": {}
+	},
+	"real/verdaccio": {
+		"routes": 55,
+		"findings": {}
+	},
+	"real/wiki": {
+		"routes": 353,
+		"findings": {}
+	},
+	"scan/HumanSignal_label-studio": {
+		"routes": 297,
+		"findings": {}
+	},
+	"scan/baserow_baserow": {
+		"routes": 556,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /preview/{builder_id}/user-sources/{user_source_id}/token-auth": "tp",
+			"MEDIUM RATE_LIMIT POST /public/{slug}/auth": "tp",
+			"MEDIUM RATE_LIMIT POST /reset-password": "tp",
+			"MEDIUM RATE_LIMIT POST /user-source/{user_source_id}/token-auth": "tp",
+			"MEDIUM RATE_LIMIT POST /views/{slug}/public/auth": "tp"
+		}
+	},
+	"scan/gogs_gogs": {
+		"routes": 277,
+		"findings": {
+			"MEDIUM BOLA DELETE /api/web/{owner}/{repo}/editor/uploads/{uuid}": "tp",
+			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/editorconfig/{filename}": "fp",
+			"MEDIUM RATE_LIMIT POST /api/web/user/mfa": "tp"
+		}
+	},
+	"scan/makeplane_plane": {
+		"routes": 712,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /auth/reset-password/{uidb64}/{token}": "tp",
+			"MEDIUM RATE_LIMIT POST /auth/spaces/reset-password/{uidb64}/{token}": "tp",
+			"MEDIUM SSRF GET /api/unsplash": "tp"
+		}
+	},
+	"scan/n8n-io_n8n": {
+		"routes": 1106,
+		"findings": {
+			"HIGH BFLA GET /rest/debug/multi-main-setup": "fp",
+			"MEDIUM BFLA GET /metrics": "fp",
+			"MEDIUM BFLA POST /rest/mcp-registry/test/seed": "fp",
+			"MEDIUM NON_PROD_ROUTE POST /rest/dev/reload": "fp"
+		}
+	},
+	"scan/navidrome_navidrome": {
+		"routes": 179,
+		"findings": {
+			"MEDIUM BFLA POST /playlists": "fp",
+			"MEDIUM BOLA GET /playlists/{playlistId}": "fp",
+			"MEDIUM BOLA GET /playlists/{playlistId}/items": "fp"
+		}
+	},
+	"scan/parse-community_parse-server": {
+		"routes": 5,
+		"findings": {}
+	},
+	"scan/pocketbase_pocketbase": {
+		"routes": 54,
+		"findings": {}
+	},
+	"scan/sissbruecker_linkding": {
+		"routes": 68,
+		"findings": {}
+	},
+	"scan2/apache_superset": {
+		"routes": 6,
+		"findings": {}
+	},
+	"scan2/filebrowser_filebrowser": {
+		"routes": 12,
+		"findings": {}
+	},
+	"scan2/go-shiori_shiori": {
+		"routes": 49,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /api/v1/auth/login": "tp"
+		}
+	},
+	"scan2/goauthentik_authentik": {
+		"routes": 101,
+		"findings": {
+			"MEDIUM JWT (app-wide)": "fp"
+		}
+	},
+	"scan2/growthbook_growthbook": {
+		"routes": 657,
+		"findings": {
+			"MEDIUM DATA_EXPOSURE GET /orphaned-users": "fp",
+			"MEDIUM MASS_ASSIGNMENT POST /": "fp",
+			"MEDIUM MASS_ASSIGNMENT POST /webhook-secrets": "fp",
+			"MEDIUM RATE_LIMIT POST /auth/change-password": "tp",
+			"MEDIUM RATE_LIMIT POST /auth/forgot": "tp",
+			"MEDIUM RATE_LIMIT POST /auth/login": "tp",
+			"MEDIUM RATE_LIMIT POST /auth/register": "tp",
+			"MEDIUM RATE_LIMIT POST /auth/reset/:token": "tp"
+		}
+	},
+	"scan2/hoppscotch_hoppscotch": {
+		"routes": 40,
+		"findings": {}
+	},
+	"scan2/immich-app_immich": {
+		"routes": 323,
+		"findings": {
+			"HIGH BFLA GET /api/admin/maintenance/detect-install": "tp",
+			"MEDIUM RATE_LIMIT POST /api/admin/maintenance/login": "tp",
+			"MEDIUM RATE_LIMIT POST /api/auth/login": "tp"
+		}
+	},
+	"scan2/nocodb_nocodb": {
+		"routes": 548,
+		"findings": {
+			"MEDIUM BOLA POST /api/v2/public/export/:publicDataUuid/:exportAs": "fp"
+		}
+	},
+	"scan2/pretix_pretix": {
+		"routes": 1110,
+		"findings": {
+			"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": "fp",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": "tp",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": "tp",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": "tp",
+			"MEDIUM JWT (app-wide)": "fp",
+			"MEDIUM RATE_LIMIT POST /{organizer}/{event}/auth": "fp"
+		}
+	},
+	"scan2/spiral-project_ihatemoney": {
+		"routes": 64,
+		"findings": {
+			"HIGH JWT (app-wide)": "tp",
+			"MEDIUM RATE_LIMIT POST /password-reminder": "tp",
+			"MEDIUM RATE_LIMIT POST /reset-password": "tp"
+		}
+	},
+	"scan3/AlistGo_alist": {
+		"routes": 359,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /<conf.URL.Path>/api/auth/2fa/verify": "fp",
+			"MEDIUM RATE_LIMIT POST /api/v2/auth/login": "fp"
+		}
+	},
+	"scan3/FlowiseAI_Flowise": {
+		"routes": 188,
+		"findings": {
+			"HIGH BOLA POST /api/v1/oauth2-credential/refresh/:credentialId": "tp",
+			"MEDIUM NON_PROD_ROUTE GET /api/v1/user/test": "tp",
+			"MEDIUM RATE_LIMIT POST /api/v1/account/forgot-password": "tp",
+			"MEDIUM RATE_LIMIT POST /api/v1/account/register": "tp",
+			"MEDIUM RATE_LIMIT POST /api/v1/account/reset-password": "tp",
+			"MEDIUM RATE_LIMIT POST /api/v1/account/verify": "tp"
+		}
+	},
+	"scan3/dgtlmoon_changedetection.io": {
+		"routes": 153,
+		"findings": {}
+	},
+	"scan3/inventree_InvenTree": {
+		"routes": 744,
+		"findings": {}
+	},
+	"scan3/semaphoreui_semaphore": {
+		"routes": 209,
+		"findings": {
+			"MEDIUM RATE_LIMIT POST /<webPath+\"api\">/auth/login": "tp",
+			"MEDIUM RATE_LIMIT POST /<webPath+\"api\">/auth/verify": "tp"
+		}
+	},
+	"vulnerable/VAmPI": {
+		"routes": 14,
+		"findings": {
+			"HIGH BOLA PUT /users/v1/{username}/password": "tp",
+			"HIGH DATA_EXPOSURE GET /users/v1/_debug": "tp",
+			"HIGH ERROR_LEAK (app-wide)": "tp",
+			"HIGH JWT (app-wide)": "tp",
+			"HIGH MASS_ASSIGNMENT POST /users/v1/register": "tp",
+			"MEDIUM BOLA GET /books/v1/{book_title}": "tp",
+			"MEDIUM DATA_EXPOSURE GET /users/v1": "tp",
+			"MEDIUM RATE_LIMIT POST /users/v1/login": "tp",
+			"MEDIUM RATE_LIMIT POST /users/v1/register": "tp"
+		}
+	},
+	"vulnerable/apigoat": {
+		"routes": 53,
+		"findings": {
+			"HIGH BFLA GET /debug/info": "tp",
+			"HIGH BOLA DELETE /files/:filesId": "tp",
+			"HIGH BOLA PATCH /books/:bookId": "tp",
+			"HIGH DATA_EXPOSURE GET /profiles/:user": "fp",
+			"HIGH MASS_ASSIGNMENT POST /signup": "tp",
+			"HIGH SECRET_IN_URL (app-wide)": "tp",
+			"MEDIUM BFLA POST /bookings": "fp",
+			"MEDIUM BFLA POST /books": "tp",
+			"MEDIUM BOLA GET /files/:fileId": "tp",
+			"MEDIUM BOLA GET /users/:userId": "tp",
+			"MEDIUM DATA_EXPOSURE GET /users/:userId": "tp",
+			"MEDIUM RATE_LIMIT POST /login": "tp",
+			"MEDIUM RATE_LIMIT POST /signup": "tp",
+			"MEDIUM SSRF GET /weather": "tp"
+		}
+	},
+	"vulnerable/vulnerable-rest-api": {
+		"routes": 23,
+		"findings": {
+			"HIGH BOLA DELETE /api/authors/:id": "tp",
+			"HIGH BOLA DELETE /api/books/:id": "tp",
+			"HIGH BOLA DELETE /api/users/:id": "tp",
+			"HIGH BOLA PUT /api/authors/:id": "tp",
+			"HIGH BOLA PUT /api/books/:id": "tp",
+			"HIGH BOLA PUT /api/users/:id": "tp",
+			"HIGH DATA_EXPOSURE GET /api/users": "tp",
+			"HIGH DATA_EXPOSURE POST /api/adminAuth": "tp",
+			"HIGH DATA_EXPOSURE POST /api/auth": "tp",
+			"HIGH DATA_EXPOSURE POST /api/users": "tp",
+			"HIGH JWT (app-wide)": "tp",
+			"HIGH MASS_ASSIGNMENT POST /api/users": "tp",
+			"HIGH SHADOW_ROUTE GET /api/users": "tp",
+			"HIGH SSRF PUT /api/users/:id": "tp",
+			"MEDIUM BFLA POST /api/authors": "tp",
+			"MEDIUM BFLA POST /api/books": "tp",
+			"MEDIUM BOLA GET /api/users/:name": "tp",
+			"MEDIUM MASS_ASSIGNMENT POST /api/authors": "fp",
+			"MEDIUM MASS_ASSIGNMENT POST /api/books": "fp",
+			"MEDIUM RATE_LIMIT POST /api/adminAuth": "tp",
+			"MEDIUM RATE_LIMIT POST /api/auth": "tp",
+			"MEDIUM RATE_LIMIT POST /api/users/otp": "tp",
+			"MEDIUM RATE_LIMIT POST /api/users/verify": "tp"
+		}
+	}
+}

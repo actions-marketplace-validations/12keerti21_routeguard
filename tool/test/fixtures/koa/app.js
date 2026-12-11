@@ -1,0 +1,15 @@
+const Koa = require("koa")
+const Router = require("koa-router")
+const jwt = require("./jwt")
+const notes = require("./routes/notes")
+
+const app = new Koa()
+const api = new Router()
+api.use(notes)
+const root = new Router()
+root.use("/api", api.routes())
+
+app.use(jwt)
+app.use(root.routes())
+app.use(root.allowedMethods())
+app.listen(3000)

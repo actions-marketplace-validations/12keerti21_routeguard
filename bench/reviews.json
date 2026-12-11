@@ -1,0 +1,1704 @@
+{
+	"go/OWASP_crAPI": {
+		"HIGH BOLA PUT /workshop/api/mechanic/service_request/{service_request_id}": {
+			"label": "tp",
+			"why": "Any JWT user loads and changes the status of any service request by id with no owner/mechanic check (services/workshop/crapi/mechanic/views.py:361-363)."
+		},
+		"HIGH ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "app.run(debug=True) only under __main__; the chatbot is served by uvicorn (services/chatbot/entrypoint.sh, app.py:38-39)."
+		},
+		"HIGH JWT (app-wide)": {
+			"label": "fp",
+			"why": "The token is first verified by the identity service and only decoded unverified after a 200 (services/workshop/utils/jwt.py:53-61)."
+		},
+		"MEDIUM BOLA GET /community/api/v2/community/posts/{postID}": {
+			"label": "fp",
+			"why": "Community forum posts are public to every signed-in user by design (services/community/api/router/routes.go:51)."
+		},
+		"MEDIUM BOLA GET /workshop/api/mechanic/mechanic_report": {
+			"label": "tp",
+			"why": "Any JWT user reads any service report by report_id with no ownership check (services/workshop/crapi/mechanic/views.py:223,235)."
+		},
+		"MEDIUM BOLA GET /workshop/api/mechanic/service_request/{service_request_id}/comment": {
+			"label": "tp",
+			"why": "Any JWT user reads comments of any service request by id (services/workshop/crapi/mechanic/views.py:335-336)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /community/api/v2/coupon/new-coupon": {
+			"label": "tp",
+			"why": "Any signed-in user can mint coupons with no role check or limiter (services/community/api/controllers/coupon_controller.go:32-63)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /community/api/v2/coupon/validate-coupon": {
+			"label": "tp",
+			"why": "Unlimited coupon lookups let a script enumerate valid coupon codes (services/community/api/controllers/coupon_controller.go:71-93)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /workshop/api/shop/orders": {
+			"label": "fp",
+			"why": "Ordering only spends the caller's own credit and products have no scarce stock; automation gains nothing (services/workshop/crapi/shop/views.py:194-206)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /workshop/api/shop/orders/return_order": {
+			"label": "fp",
+			"why": "Return is owner-checked and blocked once returned or pending (services/workshop/crapi/shop/views.py:304-317); automation adds nothing."
+		},
+		"MEDIUM BUSINESS_FLOW POST /workshop/api/shop/orders/{order_id}": {
+			"label": "fp",
+			"why": "Same handler as POST /orders: spends only the caller's credit, no scarce stock (services/workshop/crapi/shop/views.py:194-206)."
+		},
+		"MEDIUM BUSINESS_FLOW PUT /workshop/api/shop/orders": {
+			"label": "fp",
+			"why": "Without order_id the handler does Order.objects.get(id=None) and fails (services/workshop/crapi/shop/views.py:233); the routed flow is /orders/{id}."
+		},
+		"MEDIUM BUSINESS_FLOW PUT /workshop/api/shop/orders/{order_id}": {
+			"label": "tp",
+			"why": "Owner can flip status to returned repeatedly, each flip refunding credit, with nothing limiting it (services/workshop/crapi/shop/views.py:245-251)."
+		},
+		"MEDIUM ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "DEBUG is true only when LOG_LEVEL=DEBUG; deploy default is INFO (services/workshop/crapi_site/settings.py:60-62, deploy/docker/docker-compose.yml:115)."
+		},
+		"MEDIUM JWT (app-wide)": {
+			"label": "fp",
+			"why": "ParseUnverified is used only after identity /auth/verify returns 200 (community/api/auth/token.go:79-85); chatbot SECRET_KEY fallback signs nothing (no sessions in chatbot)."
+		},
+		"MEDIUM RATE_LIMIT POST /workshop/api/mechanic/signup": {
+			"label": "tp",
+			"why": "Mechanic sign-up with a mechanic_code and no limiter anywhere, so the code can be guessed (services/workshop/crapi/mechanic/views.py:55-80)."
+		}
+	},
+	"go/alpody_golang-fiber-realworld-example-app": {
+		"MEDIUM BOLA GET /api/articles/:slug": {
+			"label": "fp",
+			"why": "RealWorld articles are public by spec; GET skips JWT on purpose (handler/routes.go:30-37)."
+		},
+		"MEDIUM BOLA GET /api/articles/:slug/comments": {
+			"label": "fp",
+			"why": "Article comments are public by spec (handler/routes.go:30-37)."
+		},
+		"MEDIUM BOLA GET /api/profiles/:username": {
+			"label": "fp",
+			"why": "Profiles are public by the RealWorld spec (handler/routes.go:24-25)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/login": {
+			"label": "tp",
+			"why": "Login has no limiter; no limiter middleware anywhere in the app (handler/routes.go:19, main.go)."
+		}
+	},
+	"go/go-gitea_gitea": {
+		"HIGH BOLA POST /{username}/{reponame}/info/lfs/verify": {
+			"label": "fp",
+			"why": "getAuthenticatedRepository calls authenticate(ctx, repository, ..., requireWrite) and token-scope checks (services/lfs/server.go:471-480)."
+		},
+		"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/upload": {
+			"label": "fp",
+			"why": "ArtifactContexter authenticates the runner task token and validateRunID ties run_id to the task (routers/api/actions/artifacts.go:155, artifacts_utils.go:38)."
+		},
+		"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/jobs/{job_id}/steps/{step_index}/summary": {
+			"label": "fp",
+			"why": "validateRunID plus task.Job.ID==job_id check; steps loaded by the authenticated task's own ID (routers/api/actions/job_summary.go:22-38)."
+		},
+		"HIGH SHADOW_ROUTE GET /api/swagger": {
+			"label": "fp",
+			"why": "The API copy only redirects to this same page (routers/api/v1/api.go:1019-1021); swagger UI is public by design behind API.EnableSwagger (routers/web/web.go:306)."
+		},
+		"MEDIUM BOLA GET /-/ownername.png/{username}": {
+			"label": "fp",
+			"why": "Public avatar of a built-in system user; nothing private (models/user/user_system.go:105-109)."
+		},
+		"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/download_url": {
+			"label": "fp",
+			"why": "validateRunID ties run_id to the authenticated task (routers/api/actions/artifacts.go:398, artifacts_utils.go:38)."
+		},
+		"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_id}/download": {
+			"label": "fp",
+			"why": "validateRunID plus artifact.RunID != runID rejection (routers/api/actions/artifacts.go:467,484)."
+		},
+		"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/actions/artifacts/{artifact_id}/zip/raw": {
+			"label": "fp",
+			"why": "Requires an HMAC signature over owner/repo/artifact and an unexpired timestamp (routers/api/v1/repo/action.go:1868-1875)."
+		},
+		"MEDIUM BOLA POST /{username}/{reponame}/comments/{id}": {
+			"label": "fp",
+			"why": "Comment loaded with repo ID and checked by CanReadIssuesOrPulls and canSelfChangeOrAccessContent (routers/web/repo/issue_comment.go:143-161)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/locks/verify": {
+			"label": "fp",
+			"why": "LFS object/lock verification, not a password or code check; nothing to brute-force (routers/common/lfs.go:22,26)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/verify": {
+			"label": "fp",
+			"why": "LFS object/lock verification, not a password or code check; nothing to brute-force (routers/common/lfs.go:22,26)."
+		},
+		"MEDIUM RATE_LIMIT POST /user/forgot_password": {
+			"label": "tp",
+			"why": "No limiter anywhere in gitea; captcha is opt-in and default off (modules/setting/service.go:182); reset mails can be triggered at will (routers/web/web.go:734)."
+		},
+		"MEDIUM RATE_LIMIT POST /user/link_account_signin": {
+			"label": "tp",
+			"why": "Password sign-in with no limiter in gitea; captcha off by default (modules/setting/service.go:182-183) (routers/web/web.go:573)."
+		},
+		"MEDIUM RATE_LIMIT POST /user/link_account_signup": {
+			"label": "tp",
+			"why": "Account creation with no limiter; captcha off by default (modules/setting/service.go:182) (routers/web/web.go:574)."
+		},
+		"MEDIUM RATE_LIMIT POST /user/login": {
+			"label": "tp",
+			"why": "Password login with no limiter in gitea; REQUIRE_CAPTCHA_FOR_LOGIN defaults false (modules/setting/service.go:183) (routers/web/web.go:569)."
+		},
+		"MEDIUM RATE_LIMIT POST /user/sign_up": {
+			"label": "tp",
+			"why": "Sign-up with no limiter; captcha off by default (modules/setting/service.go:182) (routers/web/web.go:571)."
+		},
+		"MEDIUM RATE_LIMIT POST /user/webauthn/passkey/login": {
+			"label": "fp",
+			"why": "Passkey login checks a WebAuthn signature from a private key; nothing guessable to brute-force (routers/web/web.go:584)."
+		},
+		"MEDIUM RATE_LIMIT POST /{username}/{reponame}/info/lfs/locks/verify": {
+			"label": "fp",
+			"why": "LFS object/lock verification, not a password or code check; nothing to brute-force (routers/common/lfs.go:22,26)."
+		},
+		"MEDIUM RATE_LIMIT POST /{username}/{reponame}/info/lfs/verify": {
+			"label": "fp",
+			"why": "LFS object/lock verification, not a password or code check; nothing to brute-force (routers/common/lfs.go:22,26)."
+		}
+	},
+	"go/go-vikunja_vikunja": {
+		"HIGH BFLA GET /debug/pprof/cmdline": {
+			"label": "fp",
+			"why": "Only registered when metrics and pprof are enabled in config, behind the metrics basic auth when set (pkg/routes/metrics.go:74-81)."
+		},
+		"HIGH BFLA GET /debug/pprof/profile": {
+			"label": "fp",
+			"why": "Only registered when metrics and pprof are enabled in config, behind the metrics basic auth when set (pkg/routes/metrics.go:74-81)."
+		},
+		"HIGH BFLA GET /debug/pprof/symbol": {
+			"label": "fp",
+			"why": "Only registered when metrics and pprof are enabled in config, behind the metrics basic auth when set (pkg/routes/metrics.go:74-81)."
+		},
+		"HIGH BFLA GET /debug/pprof/trace": {
+			"label": "fp",
+			"why": "Only registered when metrics and pprof are enabled in config, behind the metrics basic auth when set (pkg/routes/metrics.go:74-81)."
+		},
+		"HIGH BFLA POST /debug/pprof/symbol": {
+			"label": "fp",
+			"why": "Only registered when metrics and pprof are enabled in config, behind the metrics basic auth when set (pkg/routes/metrics.go:74-81)."
+		},
+		"MEDIUM BFLA GET /api/v1/metrics": {
+			"label": "fp",
+			"why": "Opt-in Prometheus endpoint (config.MetricsEnabled) behind basic auth when credentials are set (pkg/routes/metrics.go:36-45)."
+		},
+		"MEDIUM DATA_EXPOSURE POST /api/v1/shares/:share/auth": {
+			"label": "fp",
+			"why": "share.Password is cleared before the token struct is returned (pkg/routes/api/shared/auth.go:320)."
+		},
+		"MEDIUM DATA_EXPOSURE POST /api/v1/user/settings/totp/enroll": {
+			"label": "fp",
+			"why": "Enrolment must show the user their own new TOTP secret to set up an authenticator (pkg/routes/api/v1/user_totp.go:110)."
+		},
+		"MEDIUM DATA_EXPOSURE PUT /api/v1/user/settings/webhooks": {
+			"label": "fp",
+			"why": "Create calls maskCredentials, clearing Secret before the response (pkg/models/webhooks.go:102-105,216)."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/v1/docs": {
+			"label": "fp",
+			"why": "API docs are public by design in both versions; the 'role' copy is the v2 admin gate, not a docs check (pkg/routes/routes.go:492,528)."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/v1/ws": {
+			"label": "fp",
+			"why": "WebSocket authenticates via its first message after upgrade, in both copies (pkg/routes/routes.go:495-500,531-532)."
+		}
+	},
+	"go/gothinkster_golang-gin-realworld-example-app": {
+		"MEDIUM RATE_LIMIT POST /api/users/login": {
+			"label": "tp",
+			"why": "No limiter in the repo (users/routers.go:15)."
+		}
+	},
+	"go/gotify_server": {
+		"MEDIUM RATE_LIMIT POST /auth/local/login": {
+			"label": "tp",
+			"why": "Login does basic-auth password compare with no limiter on the route, router or handler (router/router.go:169, api/session.go:61-80)."
+		}
+	},
+	"go/knadh_listmonk": {
+		"HIGH BFLA GET /admin/static/*": {
+			"label": "fp",
+			"why": "serves the static admin JS/CSS bundle, meant to be public (cmd/init.go:1110)"
+		},
+		"MEDIUM BFLA GET /api/config": {
+			"label": "fp",
+			"why": "in the authenticated group; returns UI server config used by every admin user, no secrets (cmd/handlers.go:146, cmd/admin.go:121)"
+		}
+	},
+	"go/mattermost_mattermost": {
+		"HIGH BFLA ALL /debug": {
+			"label": "fp",
+			"why": "Redirect to / on the opt-in metrics listener only (app/platform/metrics.go:178); metrics server off by default (metrics.go:56)."
+		},
+		"HIGH BFLA ALL /debug/pprof/allocs": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/block": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/cmdline": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/goroutine": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/heap": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/mutex": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/profile": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/symbol": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/threadcreate": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA ALL /debug/pprof/trace": {
+			"label": "fp",
+			"why": "Opt-in operator listener: only started when MetricsSettings.Enable (default false) on its own ListenAddress port, not the user-facing API (app/platform/metrics.go:56,120)."
+		},
+		"HIGH BFLA DELETE /api/v4/system/e2e/ai_bridge": {
+			"label": "fp",
+			"why": "Handler calls requireAIBridgeTestHelperEnabled, which needs EnableTesting and PermissionManageSystem (api4/ai_bridge_test_helper.go:20-27)."
+		},
+		"HIGH BFLA GET /api/v4/system/e2e/ai_bridge": {
+			"label": "fp",
+			"why": "Handler calls requireAIBridgeTestHelperEnabled, which needs EnableTesting and PermissionManageSystem (api4/ai_bridge_test_helper.go:20-27)."
+		},
+		"HIGH BFLA GET /api/v4/system/notices/{team_id}": {
+			"label": "fp",
+			"why": "Returns the caller's own product notices (by session UserId), not an operator function (api4/system.go:1036)."
+		},
+		"HIGH BFLA GET /api/v4/system/timezones": {
+			"label": "fp",
+			"why": "Static list of supported timezones for any signed-in user, not an operator function (api4/system.go:570)."
+		},
+		"HIGH BFLA PUT /api/v4/system/e2e/ai_bridge": {
+			"label": "fp",
+			"why": "Handler calls requireAIBridgeTestHelperEnabled, which needs EnableTesting and PermissionManageSystem (api4/ai_bridge_test_helper.go:20-27)."
+		},
+		"HIGH DATA_EXPOSURE POST /api/v4/oauth/apps/register": {
+			"label": "fp",
+			"why": "RFC 7591 dynamic client registration must return the new client's client_secret to the registrant (api4/oauth.go:446-449)."
+		},
+		"HIGH SSRF GET /api/v4/redirect_location": {
+			"label": "fp",
+			"why": "MakeClient(false) uses an untrusted transport that blocks reserved/own IPs unless in AllowedUntrustedInternalConnections (public/shared/httpservice/httpservice.go:84-105,135-143)."
+		},
+		"MEDIUM BFLA GET /api/v4/config/client": {
+			"label": "fp",
+			"why": "Public client config by design; anonymous callers get LimitedClientConfig (api4/config.go:289-293)."
+		},
+		"MEDIUM BFLA GET /api/v4/config/environment": {
+			"label": "fp",
+			"why": "Output filtered per field by readFilter, i.e. the caller's sysconsole read permissions (api4/config.go:303-305)."
+		},
+		"MEDIUM BFLA GET /api/v4/content_flagging/flag/config": {
+			"label": "fp",
+			"why": "Non-sensitive config for all users; reviewer-only fields need requireTeamContentReviewer (api4/content_flagging.go:108-119)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/v4/users/email/verify": {
+			"label": "fp",
+			"why": "Takes a 64-char random server token (len check api4/user.go:2861), not a guessable code; optional RateLimitSettings limiter exists (app/server.go:1218)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/v4/users/password/reset": {
+			"label": "fp",
+			"why": "Takes a 64-char random server token (len check api4/user.go:2072), not brute-forceable; optional RateLimitSettings limiter exists (app/server.go:1218)."
+		}
+	},
+	"go/miniflux_v2": {
+		"MEDIUM BOLA GET /js/{checksum}/{filename}": {
+			"label": "fp",
+			"why": "Static JS bundles served from an in-binary map; public assets (internal/ui/static_javascript.go:22)."
+		},
+		"MEDIUM BOLA GET /stylesheets/{checksum}/{filename}": {
+			"label": "fp",
+			"why": "Static CSS bundles; public assets (internal/ui/static_stylesheet.go:16)."
+		},
+		"MEDIUM DATA_EXPOSURE GET /v1/feeds/{feedID}": {
+			"label": "fp",
+			"why": "Feed is loaded with FeedByID(request.UserID(r), ...) so only the owner gets their own feed credentials back (internal/api/feed_handlers.go:249)."
+		},
+		"MEDIUM RATE_LIMIT POST /accounts/ClientLogin": {
+			"label": "tp",
+			"why": "Password check with only logging, no limiter anywhere in internal/ (internal/googlereader/handler.go:72-110)."
+		}
+	},
+	"go/photoprism_photoprism": {
+		"HIGH BOLA DELETE /<conf.BaseUri>/users/:uid/grants/:grant": {
+			"label": "fp",
+			"why": "userGrantsAuth allows only self or session admins, and the grant must belong to uid (internal/api/users_grants.go:102, 135)."
+		}
+	},
+	"go/woodpecker-ci_woodpecker": {
+		"HIGH BFLA GET /<server.Config.Server.RootPath>/api/secrets": {
+			"label": "fp",
+			"why": "MustUser and documented read-without-values; returns secret.Copy() (server/router/api.go:198-202, server/api/global_secret.go:47)."
+		},
+		"HIGH BFLA GET /<server.Config.Server.RootPath>/api/secrets/:secret": {
+			"label": "fp",
+			"why": "Returns secret.Copy() without the value (server/api/global_secret.go:69)."
+		},
+		"MEDIUM BFLA GET /<server.Config.Server.RootPath>/metrics": {
+			"label": "fp",
+			"why": "PromHandler requires a configured bearer token, 404 when unset (server/api/metrics/prometheus.go:36-55)."
+		},
+		"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/badges/:repo_id_or_owner/:repo_name/cc.xml": {
+			"label": "fp",
+			"why": "Build badges are public by design (server/router/api.go:177-180)."
+		},
+		"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/badges/:repo_id_or_owner/:repo_name/status.svg": {
+			"label": "fp",
+			"why": "Build status badge is public by design (server/router/api.go:177-179)."
+		},
+		"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/forges/:forge_id": {
+			"label": "fp",
+			"why": "Non-admins get forge.PublicCopy() (server/api/forge.go:82-87)."
+		}
+	},
+	"go/xesina_golang-echo-realworld-example-app": {
+		"MEDIUM BOLA GET /api/profiles/:username": {
+			"label": "fp",
+			"why": "user profiles are public by the RealWorld spec"
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/login": {
+			"label": "tp",
+			"why": "router uses only logger and CORS middleware, no limiter (router/router.go:9-20, handler/routes.go:13)"
+		}
+	},
+	"py/CTFd_CTFd": {
+		"HIGH ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "debug=True only in local dev runners bound to 127.0.0.1 (serve.py:43, wsgi.py:14 under __main__); production uses a WSGI server."
+		}
+	},
+	"py/dolevf_Damn-Vulnerable-GraphQL-Application": {
+		"HIGH JWT (app-wide)": {
+			"label": "tp",
+			"why": "SECRET_KEY and JWT_SECRET_KEY hardcoded to 'dvga' (app.py:14-15)"
+		}
+	},
+	"py/getredash_redash": {
+		"MEDIUM BFLA GET /api/config": {
+			"label": "fp",
+			"why": "Public frontend client config (feature flags, formats); no secrets (redash/handlers/authentication.py:294-322)."
+		},
+		"MEDIUM DATA_EXPOSURE GET /api/alerts/{alert_id}": {
+			"label": "fp",
+			"why": "require_access(view_only) (handlers/alerts.py:26); viewers already get query api_key from /api/queries/:id, and dashboard-token ApiUsers have no groups (authentication/__init__.py:124)."
+		},
+		"MEDIUM DATA_EXPOSURE POST /api/alerts": {
+			"label": "fp",
+			"why": "Caller needs view access to the query (handlers/alerts.py:99), which already exposes its api_key by design."
+		},
+		"MEDIUM DATA_EXPOSURE POST /api/alerts/{alert_id}": {
+			"label": "fp",
+			"why": "Admin or owner only (handlers/alerts.py:34); query api_key is visible to query viewers by design."
+		},
+		"MEDIUM DATA_EXPOSURE POST /api/dashboards/{dashboard_id}/share": {
+			"label": "fp",
+			"why": "Returning the new share key to the admin/owner who created it is the endpoint's purpose (handlers/dashboards.py:310,330)."
+		}
+	},
+	"py/gothinkster_django-realworld-example-app": {
+		"HIGH BOLA DELETE /api/articles/{article_slug}/comments/{comment_pk}": {
+			"label": "tp",
+			"why": "destroy deletes Comment by pk with no author check (articles/views.py:151-157)"
+		},
+		"HIGH BOLA PATCH /api/articles/{slug}": {
+			"label": "fp",
+			"why": "ArticleViewSet has no partial_update (no UpdateModelMixin), so DRF router does not route PATCH (articles/views.py:14-17)"
+		},
+		"HIGH BOLA PUT /api/articles/{slug}": {
+			"label": "tp",
+			"why": "update loads by slug and saves with no author check; any signed-in user edits any article (articles/views.py:89-107)"
+		},
+		"HIGH JWT (app-wide)": {
+			"label": "tp",
+			"why": "hardcoded SECRET_KEY signs and verifies the JWTs (settings.py:23, authentication/models.py:137)"
+		},
+		"MEDIUM ERROR_LEAK (app-wide)": {
+			"label": "tp",
+			"why": "DEBUG = True in settings (settings.py:26)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/login": {
+			"label": "tp",
+			"why": "no DRF throttle classes configured (settings.py:143-151) and none on the view"
+		}
+	},
+	"py/mealie-recipes_mealie": {
+		"MEDIUM ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "Returns pydantic validation error entries as 422 detail, not a traceback (mealie/schema/make_dependable.py:7-8,33-36)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/forgot-password": {
+			"label": "tp",
+			"why": "No limiter in mealie; anyone can trigger unlimited reset emails (mealie/routes/users/forgot_password.py:19-29)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/register": {
+			"label": "tp",
+			"why": "No limiter in mealie on account creation when signup is enabled or a group token is given (mealie/routes/users/registration.py:20-24)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/reset-password": {
+			"label": "fp",
+			"why": "Token is secrets.token_urlsafe(24) with a lifetime, not brute-forceable (mealie/core/security/security.py:49-51, password_reset_service.py:52)."
+		}
+	},
+	"py/netbox-community_netbox": {
+		"MEDIUM RATE_LIMIT POST /login": {
+			"label": "tp",
+			"why": "LoginView.post checks the password with no throttle and no lockout package in settings (netbox/account/views.py:111-115)."
+		}
+	},
+	"py/nsidnev_fastapi-realworld-example-app": {
+		"MEDIUM RATE_LIMIT POST /api/users/login": {
+			"label": "tp",
+			"why": "No limiter in the repo (app/api/routes/authentication.py:22)."
+		}
+	},
+	"py/paperless-ngx_paperless-ngx": {
+		"MEDIUM RATE_LIMIT POST /api/profile/totp": {
+			"label": "fp",
+			"why": "Signed-in user activates TOTP with a secret they supply themselves; nothing unknown to guess (src/paperless/views.py:327-335)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/{pk}/deactivate_totp": {
+			"label": "fp",
+			"why": "Takes no password or code; superuser-or-self check (src/paperless/views.py:213-218)."
+		}
+	},
+	"py/tiangolo_full-stack-fastapi-template": {
+		"MEDIUM RATE_LIMIT POST /api/v1/password-recovery/{email}": {
+			"label": "tp",
+			"why": "No limiter in the template; recovery emails can be sent without limit (backend/app/api/routes/login.py:53-68)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/v1/reset-password": {
+			"label": "fp",
+			"why": "Token is a JWT signed with SECRET_KEY; guessing is infeasible (backend/app/utils.py:118-125)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/v1/users/signup": {
+			"label": "tp",
+			"why": "Open sign-up with no limiter anywhere (backend/app/api/routes/users.py:146-158)."
+		}
+	},
+	"py/we45_Vulnerable-Flask-App": {
+		"HIGH JWT (app-wide)": {
+			"label": "tp",
+			"why": "insecure_verify uses jwt.decode(token, verify=False) for /get/<cust_id>, and secrets are hard-coded (app/app.py:26-28,96-99)."
+		},
+		"MEDIUM BOLA GET /get/{cust_id}": {
+			"label": "tp",
+			"why": "Any token-holder reads any customer by id (and the token is not even verified) (app/app.py:224-231)."
+		},
+		"MEDIUM BOLA POST /fetch/customer": {
+			"label": "tp",
+			"why": "Any valid user fetches any customer by body id with no ownership check (app/app.py:207-208)."
+		},
+		"MEDIUM DATA_EXPOSURE GET /get/{cust_id}": {
+			"label": "tp",
+			"why": "Returns the customer's credit card number (app/app.py:233-235)."
+		},
+		"MEDIUM DATA_EXPOSURE POST /fetch/customer": {
+			"label": "tp",
+			"why": "Returns the customer's credit card number (app/app.py:209-211)."
+		},
+		"MEDIUM RATE_LIMIT POST /login": {
+			"label": "tp",
+			"why": "Password login with no limiter anywhere in the app (app/app.py:170-180)."
+		}
+	},
+	"real/NodeBB": {
+		"MEDIUM BFLA GET /api/config": {
+			"label": "fp",
+			"why": "Public client config the frontend loads before login (src/routes/api.js:13)."
+		},
+		"MEDIUM ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "err.stack is sent over child-process IPC to the parent, not to an HTTP client (src/meta/minifier.js:181)."
+		},
+		"MEDIUM NON_PROD_ROUTE GET /<prefix>/test": {
+			"label": "fp",
+			"why": "Handler only does res.redirect(404); nothing exposed (src/routes/debug.js:12)."
+		},
+		"MEDIUM RATE_LIMIT POST /login": {
+			"label": "fp",
+			"why": "Per-user and per-IP lockout via User.auth.logAttempt/logIPAttempt (src/user/password.js:35, src/user/auth.js:13-46)."
+		},
+		"MEDIUM RATE_LIMIT POST /register": {
+			"label": "tp",
+			"why": "Register middlewares are multer, CSRF and blacklist only; no attempt limit (src/routes/authentication.js:166-172)."
+		}
+	},
+	"real/actual": {
+		"MEDIUM BFLA GET /metrics": {
+			"label": "fp",
+			"why": "Returns only process memory and uptime next to public /health and /info (packages/sync-server/src/app.ts:131-136); not an operator action."
+		},
+		"MEDIUM BFLA POST /complete-auth": {
+			"label": "fp",
+			"why": "Behind validateSessionMiddleware (app-enablebanking.ts:221); the 'delete' is an in-memory Map keyed by the caller's OAuth state, not shared data (app-enablebanking.ts:431-450)."
+		},
+		"MEDIUM BFLA POST /poll-auth": {
+			"label": "fp",
+			"why": "Behind validateSessionMiddleware (app-enablebanking.ts:221); deletes from an in-memory map keyed by the caller's OAuth state (app-enablebanking.ts:491-500)."
+		}
+	},
+	"real/bulletproof-nodejs": {
+		"MEDIUM RATE_LIMIT POST /auth/signin": {
+			"label": "tp",
+			"why": "No limiter anywhere in the repo (src/api/routes/auth.ts:37)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/signup": {
+			"label": "tp",
+			"why": "No limiter anywhere in the repo (src/api/routes/auth.ts:14)."
+		}
+	},
+	"real/etherpad-lite": {
+		"HIGH BFLA GET /admin/openapi.json": {
+			"label": "fp",
+			"why": "Serves only the admin API's OpenAPI spec, behind a default-off feature flag (src/node/hooks/express/openapi-admin.ts:229-236)."
+		}
+	},
+	"real/express-rest-boilerplate": {
+		"MEDIUM RATE_LIMIT POST /v1/auth/login": {
+			"label": "tp",
+			"why": "No limiter in the repo (src/api/routes/v1/auth.route.js:73)."
+		},
+		"MEDIUM RATE_LIMIT POST /v1/auth/register": {
+			"label": "tp",
+			"why": "Sign-up with no limiter (src/api/routes/v1/auth.route.js:43)."
+		},
+		"MEDIUM RATE_LIMIT POST /v1/auth/reset-password": {
+			"label": "tp",
+			"why": "Reset with no limiter (src/api/routes/v1/auth.route.js:101)."
+		},
+		"MEDIUM RATE_LIMIT POST /v1/auth/send-password-reset": {
+			"label": "tp",
+			"why": "Reset-email sender with no limiter (src/api/routes/v1/auth.route.js:98)."
+		}
+	},
+	"real/hackathon-starter": {
+		"MEDIUM SSRF GET /api/giphy": {
+			"label": "fp",
+			"why": "search is passed through encodeURIComponent into a query parameter of a fixed host; path cannot change (controllers/api.js:1457)"
+		}
+	},
+	"real/hedgedoc": {
+		"MEDIUM UNSAFE_CONSUMPTION (app-wide)": {
+			"label": "fp",
+			"why": "Redirect target is html_url from the fixed, trusted api.github.com gist API over TLS (lib/response.js:105,121-123)."
+		}
+	},
+	"real/juice-shop": {
+		"HIGH BFLA GET /rest/admin/application-configuration": {
+			"label": "fp",
+			"why": "Read-only config the Angular client loads before login, llmApiUrl stripped (routes/appConfiguration.ts:9-16); public by design, not an admin action."
+		},
+		"HIGH BFLA GET /rest/admin/application-version": {
+			"label": "fp",
+			"why": "Returns only the version string the UI displays, gated by showVersionNumber (routes/appVersion.ts:11-16)."
+		},
+		"HIGH BOLA PUT /api/BasketItems/:id": {
+			"label": "tp",
+			"why": "Only isAuthorized on the route (server.ts:391); any user updates another basket's item (routes/basketItems.ts:68)."
+		},
+		"HIGH DATA_EXPOSURE GET /rest/saveLoginIp": {
+			"label": "tp",
+			"why": "res.json(updatedUser) returns the full row incl. password hash and totpSecret (routes/saveLoginIp.ts:32-33)."
+		},
+		"HIGH DATA_EXPOSURE POST /rest/user/reset-password": {
+			"label": "tp",
+			"why": "res.json({ user: updatedUser }) returns password hash and totpSecret (routes/resetPassword.ts:44-46)."
+		},
+		"HIGH SSRF POST /profile/image/url": {
+			"label": "tp",
+			"why": "fetch(req.body.imageUrl) with no host restriction (routes/profileImageUrlUpload.ts:24)."
+		},
+		"MEDIUM BFLA GET /metrics": {
+			"label": "tp",
+			"why": "Prometheus metrics served without auth (server.ts:716, 771; exposedMetricsChallenge)."
+		},
+		"MEDIUM BOLA GET /rest/basket/:id": {
+			"label": "tp",
+			"why": "findOne by URL id with no owner check; basketAccessChallenge (routes/basket.ts:19)."
+		},
+		"MEDIUM BOLA POST /rest/basket/:id/checkout": {
+			"label": "tp",
+			"why": "placeOrder loads and empties the basket by URL id with no owner check (routes/order.ts:34-51)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /b2b/v2/orders": {
+			"label": "tp",
+			"why": "Only isAuthorized (server.ts:456); no limiter or anti-automation on order creation (server.ts:688)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /rest/basket/:id/checkout": {
+			"label": "tp",
+			"why": "No limiter or anti-automation on checkout (server.ts:643)."
+		},
+		"MEDIUM BUSINESS_FLOW PUT /rest/basket/:id/coupon/:coupon": {
+			"label": "tp",
+			"why": "Coupon redemption has no limiter, so codes can be scripted (server.ts:644)."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/passkey/login-options": {
+			"label": "fp",
+			"why": "Checks no credential; only issues a WebAuthn challenge (server.ts:511)."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/passkey/login-verify": {
+			"label": "fp",
+			"why": "WebAuthn login checks a signature from the user's private key; nothing guessable, as for Gitea's passkey login (relabelled for consistency)."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/passkey/register-verify": {
+			"label": "fp",
+			"why": "Authenticated passkey enrolment, not a login/guessable secret (server.ts:510 security.isAuthorized())."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/user/login": {
+			"label": "tp",
+			"why": "Password login with no limiter; only reset-password and 2FA have rateLimit (server.ts:375, 635)."
+		}
+	},
+	"real/node-express-realworld-example-app": {
+		"MEDIUM RATE_LIMIT POST /api/users/login": {
+			"label": "tp",
+			"why": "No limiter in the repo (src/app/routes/auth/auth.controller.ts:30)."
+		}
+	},
+	"real/overleaf": {
+		"HIGH BFLA GET /debug/events": {
+			"label": "fp",
+			"why": "Internal real-time service; shipped nginx proxies only /socket.io to it (server-ce/nginx/overleaf.conf:24-25), and the route only sets a debug log counter (services/real-time/app.js:163-169)."
+		},
+		"MEDIUM BFLA GET /metrics": {
+			"label": "fp",
+			"why": "Shipped nginx marks /metrics internal, blocking external access (server-ce/nginx/overleaf.conf:7-10)."
+		},
+		"MEDIUM NON_PROD_ROUTE GET /dev/csrf": {
+			"label": "fp",
+			"why": "Intentional health-check route returning the caller's own CSRF token (services/web/app/src/router.mjs:1179-1182)."
+		},
+		"MEDIUM RATE_LIMIT POST /launchpad/register_admin": {
+			"label": "fp",
+			"why": "One-time bootstrap: refuses once any admin exists, no secret to guess (services/web/modules/launchpad/app/src/LaunchpadController.mjs:214-217)."
+		},
+		"MEDIUM RATE_LIMIT POST /launchpad/register_ldap_admin": {
+			"label": "fp",
+			"why": "One-time bootstrap refused once an admin exists (services/web/modules/launchpad/app/src/LaunchpadController.mjs:139-142)."
+		},
+		"MEDIUM RATE_LIMIT POST /launchpad/register_saml_admin": {
+			"label": "fp",
+			"why": "One-time bootstrap refused once an admin exists (services/web/modules/launchpad/app/src/LaunchpadController.mjs:139-142)."
+		}
+	},
+	"real/wiki": {
+		"HIGH BFLA DELETE /system/mcp/clients/:clientId": {
+			"label": "fp",
+			"why": "manage:system in config.permissions (api/oauth.ts:220); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA GET /system/mcp": {
+			"label": "fp",
+			"why": "manage:system (api/mcp.ts:26); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA GET /system/mcp/clients": {
+			"label": "fp",
+			"why": "manage:system (api/oauth.ts:186); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA GET /system/mcp/contributions": {
+			"label": "fp",
+			"why": "manage:system (api/mcp.ts:137); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA GET /system/mcp/status": {
+			"label": "fp",
+			"why": "manage:system (api/mcp.ts:102); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA GET /system/notifications": {
+			"label": "fp",
+			"why": "manage:system (api/notifications.ts:498); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA PUT /authentication/config": {
+			"label": "fp",
+			"why": "manage:system (api/authentication.ts:1547); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA PUT /config": {
+			"label": "fp",
+			"why": "manage:system on both copies (api/auditLog.ts:289, api/mail.ts:77); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA PUT /metrics": {
+			"label": "fp",
+			"why": "manage:system (api/system.ts:927); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA PUT /system/mcp": {
+			"label": "fp",
+			"why": "manage:system (api/mcp.ts:49); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BFLA PUT /system/notifications": {
+			"label": "fp",
+			"why": "manage:system (api/notifications.ts:539); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /:groupId": {
+			"label": "fp",
+			"why": "admin route with manage:groups (api/groups.ts:548); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /:groupId/users/:userId": {
+			"label": "fp",
+			"why": "write:groups/manage:groups (api/groups.ts:759); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /:hookId": {
+			"label": "fp",
+			"why": "manage:webhooks (api/hooks.ts:353); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /:siteId/images/:kind": {
+			"label": "fp",
+			"why": "manage:sites (api/sites.ts:838); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /authentication/strategies/:strategyId": {
+			"label": "fp",
+			"why": "manage:system (api/authentication.ts:1902); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /sites/:siteId/annotations/:annotationId": {
+			"label": "fp",
+			"why": "requireAnnotation checks manage:comments on the page or authorship + write:comments (api/comments.ts:1221-1261)"
+		},
+		"HIGH BOLA DELETE /sites/:siteId/approvals/rules/:ruleId": {
+			"label": "fp",
+			"why": "manage:sites (api/approvals.ts:528); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /sites/:siteId/blocks/:blockId": {
+			"label": "fp",
+			"why": "manage:sites (api/blocks.ts:409); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /sites/:siteId/glossary/:termId": {
+			"label": "fp",
+			"why": "guardWrite checks read:glossary and manage:glossary in the term locale (api/glossary.ts:73-95)"
+		},
+		"HIGH BOLA DELETE /sites/:siteId/navigation/:navId": {
+			"label": "fp",
+			"why": "manage:sites (api/navigation.ts:221); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /system/mcp/clients/:clientId": {
+			"label": "fp",
+			"why": "manage:system (api/oauth.ts:240); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA DELETE /v2/Groups/:id": {
+			"label": "fp",
+			"why": "SCIM onRequest hook requires a bearer key with manage:scim or manage:system (controllers/scim.ts:327-340)"
+		},
+		"HIGH BOLA PATCH /v2/Groups/:id": {
+			"label": "fp",
+			"why": "SCIM onRequest hook requires manage:scim/manage:system (controllers/scim.ts:327-340)"
+		},
+		"HIGH BOLA POST /jobs/:jobId/retry": {
+			"label": "fp",
+			"why": "manage:system (api/scheduler.ts:289); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA POST /schedule/:scheduleId/run": {
+			"label": "fp",
+			"why": "manage:system (api/scheduler.ts:83); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA POST /sites/:siteId/approvals/rules": {
+			"label": "fp",
+			"why": "manage:sites (api/approvals.ts:369); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA POST /sites/:siteId/blocks/import": {
+			"label": "fp",
+			"why": "manage:sites (api/blocks.ts:326); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /:hookId": {
+			"label": "fp",
+			"why": "manage:webhooks (api/hooks.ts:307); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /:siteId/images/:kind": {
+			"label": "fp",
+			"why": "manage:sites (api/sites.ts:760); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /:siteId/theme": {
+			"label": "fp",
+			"why": "manage:theme (api/sites.ts:698); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /authentication/strategies/:strategyId": {
+			"label": "fp",
+			"why": "manage:system (api/authentication.ts:1843); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/analytics": {
+			"label": "fp",
+			"why": "manage:sites (api/analytics.ts:129); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/approvals/rules/:ruleId": {
+			"label": "fp",
+			"why": "manage:sites (api/approvals.ts:469); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/blocks": {
+			"label": "fp",
+			"why": "manage:sites (api/blocks.ts:215); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/comments": {
+			"label": "fp",
+			"why": "manage:sites (api/comments.ts:224); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/navigation/pages/:pageId": {
+			"label": "fp",
+			"why": "handler checks navigation.mayManageAt / mayEditItemsAt for the page and returns 403 (api/navigation.ts:752-776)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/pages/:pageId/suggestions/self": {
+			"label": "fp",
+			"why": "loadSuggestablePage requires read:pages on the page, and the suggestion is the caller's own (api/approvals.ts:78-96)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/pages/:pageId/watch": {
+			"label": "fp",
+			"why": "loadWatchablePage requires read:pages; the watch row is keyed to the caller (api/watching.ts:14-40)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/storage": {
+			"label": "fp",
+			"why": "manage:storage (api/storage.ts:368); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"HIGH BOLA PUT /sites/:siteId/tree/folders/:folderId/color": {
+			"label": "fp",
+			"why": "handler checks mayOnFolder(manage:pages) on the loaded folder (api/tree.ts:1218)"
+		},
+		"HIGH BOLA PUT /v2/Groups/:id": {
+			"label": "fp",
+			"why": "SCIM onRequest hook requires manage:scim/manage:system (controllers/scim.ts:327-340)"
+		},
+		"MEDIUM BFLA GET /authentication/config": {
+			"label": "fp",
+			"why": "manage:system (api/authentication.ts:1523); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"MEDIUM BFLA GET /config": {
+			"label": "fp",
+			"why": "read:audit / manage:system on both copies (api/auditLog.ts:256, api/mail.ts:47); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"MEDIUM BFLA GET /metrics": {
+			"label": "fp",
+			"why": "manage:system (api/system.ts:903); route declares config.permissions enforced by the global preParsing hook (backend/index.ts:740-770)"
+		},
+		"MEDIUM MASS_ASSIGNMENT POST /sites/:siteId/glossary": {
+			"label": "fp",
+			"why": "model picks fields through #valuesFrom and sets siteId/locale/creator itself (models/glossary.ts:463-479)"
+		},
+		"MEDIUM MASS_ASSIGNMENT PUT /sites/:siteId/glossary/:termId": {
+			"label": "fp",
+			"why": "model picks fields through #valuesFrom, scoped to siteId (models/glossary.ts:504-516)"
+		},
+		"MEDIUM NON_PROD_ROUTE POST /test": {
+			"label": "fp",
+			"why": "intentional \"send a test email\" admin feature gated by manage:system (api/mail.ts:175-178)"
+		},
+		"MEDIUM RATE_LIMIT POST /_oauth/register": {
+			"label": "fp",
+			"why": "handler consumes WIKI.models.rateLimits per IP (controllers/oauth.ts:79)"
+		},
+		"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/forgotPassword": {
+			"label": "fp",
+			"why": "handler calls limitAuthAttempts from helpers/rateLimit.ts (api/authentication.ts:784)"
+		},
+		"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/register": {
+			"label": "fp",
+			"why": "handler calls limitAuthAttempts (api/authentication.ts:601)"
+		},
+		"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/resetPassword": {
+			"label": "fp",
+			"why": "handler calls limitAuthAttempts (api/authentication.ts:869)"
+		},
+		"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/verifyEmail": {
+			"label": "fp",
+			"why": "handler calls limitAuthAttempts (api/authentication.ts:712)"
+		}
+	},
+	"scan/baserow_baserow": {
+		"MEDIUM BUSINESS_FLOW POST /field/{field_id}/workflow_actions/order": {
+			"label": "fp",
+			"why": "Sets display order of workflow actions, not a money or stock flow (contrib/database/api/workflow_actions/views.py:394)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /order": {
+			"label": "fp",
+			"why": "Reorders workspaces in the sidebar (api/workspaces/views.py:334)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /tables/database/{database_id}/order": {
+			"label": "fp",
+			"why": "Reorders tables (contrib/database/api/tables/views.py:632)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /views/table/{table_id}/order": {
+			"label": "fp",
+			"why": "Reorders views (contrib/database/api/views/views.py:870)."
+		},
+		"MEDIUM BUSINESS_FLOW POST /workspace/{workspace_id}/order": {
+			"label": "fp",
+			"why": "Reorders applications (api/applications/views.py:467)."
+		},
+		"MEDIUM RATE_LIMIT POST /preview/{builder_id}/user-sources/{user_source_id}/token-auth": {
+			"label": "tp",
+			"why": "UserSourceObtainJSONWebToken checks credentials with AllowAny and no throttle; default throttle only limits concurrency when configured (api/user_sources/views.py:543, config/settings/base.py:586)."
+		},
+		"MEDIUM RATE_LIMIT POST /public/{slug}/auth": {
+			"label": "tp",
+			"why": "Checks the public dashboard password with no throttle (contrib/dashboard/api/public/views.py:181)."
+		},
+		"MEDIUM RATE_LIMIT POST /reset-password": {
+			"label": "tp",
+			"why": "ResetPasswordView is AllowAny with no throttle, unlike the email-sending views (api/user/views.py:459)."
+		},
+		"MEDIUM RATE_LIMIT POST /send-reset-password-email": {
+			"label": "fp",
+			"why": "get_throttles adds AnonymousEmailRateThrottle per IP (api/user/views.py:403-409)."
+		},
+		"MEDIUM RATE_LIMIT POST /token-verify": {
+			"label": "fp",
+			"why": "Verifies a JWT's signature; no password or code to guess (api/user/views.py:228)."
+		},
+		"MEDIUM RATE_LIMIT POST /user-source/{user_source_id}/token-auth": {
+			"label": "tp",
+			"why": "Same UserSourceObtainJSONWebToken credential check with no throttle (api/user_sources/views.py:543)."
+		},
+		"MEDIUM RATE_LIMIT POST /verify": {
+			"label": "fp",
+			"why": "rate_limit(RateLimit.from_string('10/m')) in the handler (api/two_factor_auth/views.py:223)."
+		},
+		"MEDIUM RATE_LIMIT POST /verify-email": {
+			"label": "fp",
+			"why": "Takes a signed email-verification token, not a password or code; sending is throttled (api/user/views.py:700-706,738)."
+		},
+		"MEDIUM RATE_LIMIT POST /views/{slug}/public/auth": {
+			"label": "tp",
+			"why": "check_public_view_password with no throttle (contrib/database/api/views/views.py:2266)."
+		}
+	},
+	"scan/gogs_gogs": {
+		"MEDIUM BFLA POST /api/web/repo/create": {
+			"label": "fp",
+			"why": "owner resolved and checked (errRepoOwnerNotAllowed -> 403) and repo created under that owner (webapi_repo_new.go:180-223)"
+		},
+		"MEDIUM BFLA POST /api/web/user/settings/tokens": {
+			"label": "fp",
+			"why": "token is created for viewer.ID, the caller's own (webapi_user_credentials.go:391)"
+		},
+		"MEDIUM BOLA DELETE /api/web/{owner}/{repo}/editor/uploads/{uuid}": {
+			"label": "tp",
+			"why": "DeleteByUUID removes any upload by UUID; Upload has no owner and the handler does not check the caller uploaded it (webapi_editor.go:702, database/uploads.go:20); UUIDs are random, which limits impact"
+		},
+		"MEDIUM BOLA GET /-/avatars/{id}": {
+			"label": "fp",
+			"why": "user avatars are public (web.go:469)"
+		},
+		"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/editorconfig/{filename}": {
+			"label": "fp",
+			"why": "reads a file of the repo already authorised by repo assignment; filename is not a record id (api/v1/repo_file.go:177)"
+		},
+		"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/milestones/{id}": {
+			"label": "fp",
+			"why": "query scoped by repo_id of the assigned repo (database/milestones.go:140, repo_milestone.go:26)"
+		},
+		"MEDIUM BOLA GET /api/v1/users/{username}/following/{target}": {
+			"label": "fp",
+			"why": "follow relationships are public information"
+		},
+		"MEDIUM RATE_LIMIT POST /api/web/user/mfa": {
+			"label": "tp",
+			"why": "TOTP check has replay protection but no attempt limit (webapi_user.go:383-423; no limiter in cmd/internal)"
+		},
+		"MEDIUM RATE_LIMIT POST /{owner}/{repo}/info/lfs/objects/basic/verify": {
+			"label": "fp",
+			"why": "LFS object verify checks an object oid/size, it is not a credential endpoint (lfs/route.go:41)"
+		}
+	},
+	"scan/makeplane_plane": {
+		"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/inbox-issues": {
+			"label": "fp",
+			"why": "Public deploy-board intake, scoped to the board's workspace/project and only when intake is published (apps/api/plane/space/views/intake.py:56-69)."
+		},
+		"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/intake-issues": {
+			"label": "fp",
+			"why": "Same public deploy-board list, scoped by DeployBoard anchor to its project (apps/api/plane/space/views/intake.py:56-69)."
+		},
+		"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/intake-issues/{pk}": {
+			"label": "fp",
+			"why": "Retrieve is filtered by the published board's workspace_id/project_id/intake_id (apps/api/plane/space/views/intake.py:251-264)."
+		},
+		"MEDIUM BOLA GET /api/public/assets/v2/anchor/{anchor}/{pk}": {
+			"label": "fp",
+			"why": "Asset lookup scoped to the published deploy board's workspace and project (apps/api/plane/space/views/asset.py:57-64)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/instances/admins/sign-up-screen-visited": {
+			"label": "fp",
+			"why": "Takes no credential (only sets a flag) and DRF default AnonRateThrottle applies (apps/api/plane/license/api/views/instance.py:172-183; settings/common.py:141)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/forgot-password": {
+			"label": "fp",
+			"why": "throttle_classes = [AuthenticationThrottle] on the view (apps/api/plane/authentication/views/app/password_management.py:48)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/reset-password/{uidb64}/{token}": {
+			"label": "tp",
+			"why": "Plain Django View with no throttle; only the HMAC reset token protects it (apps/api/plane/authentication/views/app/password_management.py:99-123), so low practical impact."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/spaces/forgot-password": {
+			"label": "fp",
+			"why": "throttle_classes = [AuthenticationThrottle] (apps/api/plane/authentication/views/space/password_management.py:48)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/spaces/reset-password/{uidb64}/{token}": {
+			"label": "tp",
+			"why": "Plain Django View with no throttle, guarded only by the HMAC token (apps/api/plane/authentication/views/space/password_management.py:111)."
+		},
+		"MEDIUM SHADOW_ROUTE DELETE /api/workspaces/{slug}/projects/{pk}": {
+			"label": "fp",
+			"why": "destroy checks workspace or project ADMIN membership inline (apps/api/plane/app/views/project/base.py:384-397)."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/v1/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/issue-attachments": {
+			"label": "fp",
+			"why": "Inline user_has_issue_permission + guest_cannot_view_issue checks (apps/api/plane/api/views/issue.py:2156-2164)."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/v1/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/issue-attachments/{pk}": {
+			"label": "fp",
+			"why": "Inline user_has_issue_permission + guest_cannot_view_issue checks (apps/api/plane/api/views/issue.py:2292-2300)."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/projects/{project_id}/cycles/{cycle_id}/cycle-issues/{issue_id}": {
+			"label": "fp",
+			"why": "No retrieve is written, so BaseViewSet refuses the mixin action with 405 (apps/api/plane/app/views/base.py:182-198); queryset also requires project membership (cycle/issue.py:62-65)."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/stickies/{pk}": {
+			"label": "fp",
+			"why": "Queryset filtered to owner_id=request.user (apps/api/plane/app/views/workspace/sticky.py:26), and unwritten retrieve is refused by base.py:182-198."
+		},
+		"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/work-items/{project_identifier}-{issue_identifier}": {
+			"label": "fp",
+			"why": "Inline ProjectMember check returns 403 for non-members (apps/api/plane/app/views/issue/base.py:1222-1231)."
+		},
+		"MEDIUM SHADOW_ROUTE PATCH /api/workspaces/{slug}/projects/{pk}": {
+			"label": "fp",
+			"why": "partial_update requires workspace or project ADMIN inline (apps/api/plane/app/views/project/base.py:315-335)."
+		},
+		"MEDIUM SHADOW_ROUTE POST /api/v1/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/issue-attachments": {
+			"label": "fp",
+			"why": "Inline user_has_issue_permission with ADMIN/MEMBER/GUEST roles (apps/api/plane/api/views/issue.py:2029-2037)."
+		},
+		"MEDIUM SHADOW_ROUTE PUT /api/workspaces/{slug}/projects/{project_id}/issues/{pk}": {
+			"label": "fp",
+			"why": "IssueViewSet defines no update, so BaseViewSet raises 405 for the mixin action (apps/api/plane/app/views/base.py:182-198)."
+		},
+		"MEDIUM SSRF GET /api/unsplash": {
+			"label": "tp",
+			"why": "query/page/per_page are interpolated unencoded into the api.unsplash.com URL, so callers can inject parameters on the server's key (apps/api/plane/app/views/external/base.py:234-242); host is fixed, low impact."
+		}
+	},
+	"scan/n8n-io_n8n": {
+		"HIGH BFLA DELETE /rest/agents/system/:agentId/chat/:threadId/queue/:queueId": {
+			"label": "fp",
+			"why": "'system' means code-defined agents; getUsableThread checks thread ownership and queue scope includes req.user.id (system-agent-chat.controller.ts:438-458)."
+		},
+		"HIGH BFLA GET /rest/debug/multi-main-setup": {
+			"label": "fp",
+			"why": "Controller only imported when !inProduction and multi-main (server.ts:154)."
+		},
+		"HIGH BFLA PATCH /rest/agents/system/:agentId/chat/:threadId/queue/:queueId": {
+			"label": "fp",
+			"why": "Same ownership check via usableQueueThread/queueScope (system-agent-chat.controller.ts:438-458)."
+		},
+		"HIGH BFLA POST /rest/agents/system/:agentId/chat/:threadId/queue/:queueId/reorder": {
+			"label": "fp",
+			"why": "Same ownership check via usableQueueThread/queueScope (system-agent-chat.controller.ts:438-458)."
+		},
+		"HIGH BFLA POST /rest/agents/system/:agentId/chat/:threadId/queue/:queueId/steer": {
+			"label": "fp",
+			"why": "Same ownership check via usableQueueThread/queueScope (system-agent-chat.controller.ts:438-458)."
+		},
+		"MEDIUM BFLA GET /metrics": {
+			"label": "fp",
+			"why": "Opt-in Prometheus scrape endpoint (server.ts:197, N8N_METRICS), unauthenticated by design."
+		},
+		"MEDIUM BFLA GET /rest/ai/gateway/config": {
+			"label": "fp",
+			"why": "Read-only gateway config for licensed AI feature used by ordinary users (controllers/ai.controller.ts:271)."
+		},
+		"MEDIUM BFLA POST /rest/mcp-registry/test/seed": {
+			"label": "fp",
+			"why": "Throws unless E2E_TESTS=true (mcp-registry-test.controller.ts:40)."
+		},
+		"MEDIUM BOLA GET /api/v1/credentials/schema/:credentialTypeName": {
+			"label": "fp",
+			"why": "Returns the static schema of a credential type, not a user record (credentials.public.controller.ts:546)."
+		},
+		"MEDIUM BOLA GET /rest/community-node-types/:name": {
+			"label": "fp",
+			"why": "Public catalogue of community node types, not per-user data (community-node-types.controller.ts:13)."
+		},
+		"MEDIUM BOLA GET /rest/projects/:projectId/self-healing-configurations/options": {
+			"label": "fp",
+			"why": "Controller @Middleware checkAccess calls canConfigure(req.user, projectId) (self-healing-configurations.controller.ts:27-29)."
+		},
+		"MEDIUM BOLA GET /rest/roles/:slug": {
+			"label": "fp",
+			"why": "Role definitions are shared instance metadata, not records owned by another user (role.controller.ts:133)."
+		},
+		"MEDIUM BOLA GET /rest/workflow-stats/:id/counts": {
+			"label": "fp",
+			"why": "@Middleware hasWorkflowAccess runs findWorkflowForUser(..., ['workflow:read']) (workflow-statistics.controller.ts:32-36)."
+		},
+		"MEDIUM BOLA GET /rest/workflow-stats/:id/data-loaded": {
+			"label": "fp",
+			"why": "@Middleware hasWorkflowAccess checks workflow:read (workflow-statistics.controller.ts:32-36)."
+		},
+		"MEDIUM BOLA GET /rest/workflow-stats/:id/times": {
+			"label": "fp",
+			"why": "@Middleware hasWorkflowAccess checks workflow:read (workflow-statistics.controller.ts:32-36)."
+		},
+		"MEDIUM NON_PROD_ROUTE POST /rest/dev/reload": {
+			"label": "fp",
+			"why": "Only imported when N8N_DEV_RELOAD=true (server.ts:162) and IP rate-limited (dev.controller.ts:23)."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/e2e/reset": {
+			"label": "fp",
+			"why": "E2E test controller only imported when inE2ETests (server.ts:158); takes no password or code."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/instance-ai/test/reset": {
+			"label": "fp",
+			"why": "Test state wipe guarded by E2E_TESTS and non-production (instance-ai-test.controller.ts:120); no credential."
+		},
+		"MEDIUM RATE_LIMIT POST /rest/mfa/enforce-mfa": {
+			"label": "fp",
+			"why": "Admin toggle behind @GlobalScope('user:enforceMfa'), takes no password or code (mfa.controller.ts:33)."
+		},
+		"MEDIUM UNSAFE_CONSUMPTION (app-wide)": {
+			"label": "fp",
+			"why": "Medium hit is Set.delete(peer) in a dev proxy script, not a DB write of third-party data (scripts/cloud-session-opencode-proxy.mjs:72)."
+		}
+	},
+	"scan/navidrome_navidrome": {
+		"MEDIUM BFLA POST /playlists": {
+			"label": "fp",
+			"why": "Create assigns the playlist to the authenticated user (core/playlists/playlists.go:150, server/jellyfin/playlists.go:78)."
+		},
+		"MEDIUM BOLA GET /playlists/{playlistId}": {
+			"label": "fp",
+			"why": "repo.Get filters by userFilter (public or owner_id, admin sees all) (persistence/playlist_repository.go:83-91,148)."
+		},
+		"MEDIUM BOLA GET /playlists/{playlistId}/items": {
+			"label": "fp",
+			"why": "Tracks calls repo.Get with userFilter first (core/playlists/playlists.go:135, persistence/playlist_repository.go:148)."
+		}
+	},
+	"scan2/go-shiori_shiori": {
+		"HIGH SHADOW_ROUTE DELETE /api/bookmarks": {
+			"label": "fp",
+			"why": "legacy handler calls validateSession, which requires a token and an owner account for non-GET (webserver/handler-api.go:267, handler.go:50-70)"
+		},
+		"HIGH SHADOW_ROUTE GET /api/bookmarks": {
+			"label": "fp",
+			"why": "legacy handler calls validateSession (webserver/handler-api.go:50)"
+		},
+		"HIGH SHADOW_ROUTE GET /api/tags": {
+			"label": "fp",
+			"why": "legacy handler calls validateSession (webserver/handler-api.go:129)"
+		},
+		"HIGH SHADOW_ROUTE POST /api/bookmarks": {
+			"label": "fp",
+			"why": "validateSession requires owner for non-GET (webserver/handler-api.go:190, handler.go:68)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/v1/auth/login": {
+			"label": "tp",
+			"why": "no limiter in internal/ or cmd/ (http/server.go:123)"
+		}
+	},
+	"scan2/goauthentik_authentik": {
+		"HIGH BFLA ALL /debug/dump_config": {
+			"label": "fp",
+			"why": "Debug server only starts when config Debug is true, on its own Listen.Debug address (internal/debug/debug.go:21-23,51-55)."
+		},
+		"HIGH BFLA ALL /debug/pprof/cmdline": {
+			"label": "fp",
+			"why": "Debug server only starts when config Debug is true, on its own Listen.Debug address (internal/debug/debug.go:21-23,51-55)."
+		},
+		"HIGH BFLA ALL /debug/pprof/profile": {
+			"label": "fp",
+			"why": "Debug server only starts when config Debug is true, on its own Listen.Debug address (internal/debug/debug.go:21-23,51-55)."
+		},
+		"HIGH BFLA ALL /debug/pprof/symbol": {
+			"label": "fp",
+			"why": "Debug server only starts when config Debug is true, on its own Listen.Debug address (internal/debug/debug.go:21-23,51-55)."
+		},
+		"HIGH BFLA ALL /debug/pprof/trace": {
+			"label": "fp",
+			"why": "Debug server only starts when config Debug is true, on its own Listen.Debug address (internal/debug/debug.go:21-23,51-55)."
+		},
+		"MEDIUM JWT (app-wide)": {
+			"label": "fp",
+			"why": "Outpost reads its own session cookie issued by the authentik server it talks to, not a client-supplied token (internal/outpost/flow/session.go:12-17)."
+		},
+		"MEDIUM RATE_LIMIT POST /application/ssf/{application_slug}/stream/verify": {
+			"label": "fp",
+			"why": "Triggers an SSF verification event, takes no password or code, and needs add_stream permission (authentik/enterprise/providers/ssf/views/stream.py:190-194)."
+		}
+	},
+	"scan2/growthbook_growthbook": {
+		"MEDIUM BFLA GET /config/:key": {
+			"label": "fp",
+			"why": "Public SDK config endpoint keyed by the SDK key, deliberately open with cors * (packages/back-end/src/app.ts:362)."
+		},
+		"MEDIUM BFLA GET /metrics": {
+			"label": "fp",
+			"why": "Mounted after the JWT middleware (app.ts:550) and reads only the caller's org via getMetricsByOrganization(context) (controllers/metrics.ts:142); ordinary read."
+		},
+		"MEDIUM BFLA GET /metrics/:id/experiments": {
+			"label": "fp",
+			"why": "Behind auth; getExperimentMetricById(context) authorizes the metric read (controllers/metrics.ts:595)."
+		},
+		"MEDIUM BFLA GET /metrics/:id/gen-description": {
+			"label": "fp",
+			"why": "Behind auth, org-scoped context, AI gated by org setting and usage limit (controllers/metrics.ts:742)."
+		},
+		"MEDIUM BFLA GET /metrics/:id/northstar": {
+			"label": "fp",
+			"why": "Behind auth; experiments fetched through the org-scoped, permission-filtered context (controllers/metrics.ts:661)."
+		},
+		"MEDIUM BFLA POST /decision-criteria": {
+			"label": "fp",
+			"why": "BaseModel canCreate calls permissions.canCreateDecisionCriteria() (models/DecisionCriteriaModel.ts:24) and owner is set to context.userId."
+		},
+		"MEDIUM BFLA POST /metrics": {
+			"label": "fp",
+			"why": "insertMetric checks context.permissions.canCreateMetric (models/MetricModel.ts:197)."
+		},
+		"MEDIUM BUSINESS_FLOW PUT /experiment/:id/order": {
+			"label": "fp",
+			"why": "Reorders QA overrides (sort order), not a money or stock flow (routers/experiment-qa-overrides/experiment-qa-overrides.router.ts:31)."
+		},
+		"MEDIUM DATA_EXPOSURE GET /orphaned-users": {
+			"label": "fp",
+			"why": "Router mounted after auth (app.ts:616) and handler requires canManageOrgSettings, super admin on multi-org (organizations.controller.ts:2431-2443); returns only id/name/email."
+		},
+		"MEDIUM MASS_ASSIGNMENT POST /": {
+			"label": "fp",
+			"why": "Object.assign writes normalized force values back into body, not a DB record; storage goes through the BaseModel strict createValidator (ramp-schedule.controller.ts:158, models/BaseModel.ts:90)."
+		},
+		"MEDIUM MASS_ASSIGNMENT POST /webhook-secrets": {
+			"label": "fp",
+			"why": "context.models.webhookSecrets.create parses through a strict zod createValidator that omits organization/id (models/BaseModel.ts:78-90,1122)."
+		},
+		"MEDIUM MASS_ASSIGNMENT PUT /:id": {
+			"label": "fp",
+			"why": "Body validated by updateExperimentQaOverrideBodyValidator at the route (experiment-qa-overrides.router.ts:43) and BaseModel updateValidator (BaseModel.ts:1247)."
+		},
+		"MEDIUM NON_PROD_ROUTE POST /:id/test": {
+			"label": "fp",
+			"why": "Feature endpoint that sends a test Slack message for an integration, not a dev route (slack-integration.router.ts:25)."
+		},
+		"MEDIUM NON_PROD_ROUTE POST /event-webhooks/test": {
+			"label": "fp",
+			"why": "Product feature to send a test webhook event (event-webhooks.controller.ts:402)."
+		},
+		"MEDIUM NON_PROD_ROUTE POST /test": {
+			"label": "fp",
+			"why": "Product feature to test a custom hook, not a leftover dev endpoint (custom-hooks.router.ts:10)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/change-password": {
+			"label": "tp",
+			"why": "Checks currentPassword (controllers/auth.ts:485) with no limiter; only users.router.ts uses express-rate-limit."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/forgot": {
+			"label": "tp",
+			"why": "No limiter on the route or app-wide (app.ts:531); sends reset emails on demand."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/login": {
+			"label": "tp",
+			"why": "app.post('/auth/login', authController.postLogin) with no limiter anywhere in app.ts (app.ts:528)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/register": {
+			"label": "tp",
+			"why": "No limiter on registration (app.ts:529)."
+		},
+		"MEDIUM RATE_LIMIT POST /auth/reset/:token": {
+			"label": "tp",
+			"why": "No limiter on reset (app.ts:533); token guessing is the only barrier."
+		},
+		"MEDIUM RATE_LIMIT POST /license/verify-email": {
+			"label": "fp",
+			"why": "Authenticated route that forwards an emailed verification token to the license server, not a password/OTP check (controllers/license.ts:173)."
+		},
+		"MEDIUM RATE_LIMIT POST /reset": {
+			"label": "fp",
+			"why": "Resets the demo datasource project; takes an empty body, no password or code (demo-datasource-project.router.ts:21)."
+		}
+	},
+	"scan2/immich-app_immich": {
+		"HIGH BFLA DELETE /api/admin/database-backups": {
+			"label": "fp",
+			"why": "@MaintenanceRoute makes MaintenanceAuthGuard require a valid maintenance JWT (maintenance-worker.controller.ts:81, maintenance-auth.guard.ts:43); main controller requires admin (database-backup.controller.ts:63)"
+		},
+		"HIGH BFLA GET /api/admin/database-backups": {
+			"label": "fp",
+			"why": "@MaintenanceRoute -> maintenance JWT required (maintenance-worker.controller.ts:63, maintenance-auth.guard.ts:43)"
+		},
+		"HIGH BFLA GET /api/admin/maintenance/detect-install": {
+			"label": "tp",
+			"why": "worker copy has no @MaintenanceRoute, so in maintenance mode anyone can list storage folder file counts and trigger .immich writes, while the main copy needs admin + Maintenance (maintenance-worker.controller.ts:103 vs maintenance.controller.ts:41)"
+		},
+		"HIGH BFLA GET /api/admin/maintenance/status": {
+			"label": "fp",
+			"why": "public by design (@Authenticated({public:true}) maintenance.controller.ts:30); worker returns only public status without a valid token (maintenance-worker.service.ts:245-251)"
+		},
+		"HIGH BFLA POST /api/admin/database-backups/start-restore": {
+			"label": "fp",
+			"why": "@Authenticated({public:true, setup:true}) -> requireSetupAvailable, only before the first admin exists (database-backup.controller.ts:73, middleware/auth.guard.ts:105)"
+		},
+		"HIGH BFLA POST /api/admin/database-backups/upload": {
+			"label": "fp",
+			"why": "@MaintenanceRoute -> maintenance JWT required (maintenance-worker.controller.ts:88); main copy needs admin"
+		},
+		"HIGH BFLA POST /api/admin/maintenance": {
+			"label": "fp",
+			"why": "@MaintenanceRoute -> maintenance JWT required (maintenance-worker.controller.ts:123); main copy needs admin (maintenance.controller.ts:57)"
+		},
+		"MEDIUM BFLA GET /api/public/config": {
+			"label": "fp",
+			"why": "intentionally public config subset (config-public.controller.ts:14-16)"
+		},
+		"MEDIUM BFLA GET /api/public/config/defaults": {
+			"label": "fp",
+			"why": "intentionally public defaults (config-public.controller.ts:25)"
+		},
+		"MEDIUM BFLA GET /api/server/config": {
+			"label": "fp",
+			"why": "public UI config with no secrets (server.service.ts:126-145)"
+		},
+		"MEDIUM ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "\"stack\" here is a photo stack domain object, not an error stack trace (services/stack.service.ts:47-83)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/admin/maintenance/login": {
+			"label": "tp",
+			"why": "no rate limiting anywhere in server/src; though the credential is a signed JWT, so guessing is impractical (maintenance.controller.ts:46)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/auth/admin-sign-up": {
+			"label": "fp",
+			"why": "setup:true makes it usable only until the first admin exists; nothing to guess (auth.controller.ts:96, auth.guard.ts:105)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/auth/login": {
+			"label": "tp",
+			"why": "password login with no throttler in the app (auth.controller.ts:33; no throttle/limiter in server/src)"
+		}
+	},
+	"scan2/nocodb_nocodb": {
+		"MEDIUM BFLA POST /api/v2/public/abuse-reports": {
+			"label": "fp",
+			"why": "Anonymous abuse reporting by design, behind PublicApiLimiterGuard (packages/nocodb/src/controllers/abuse-reports.controller.ts:14-23)."
+		},
+		"MEDIUM BOLA GET /api/v1/db/public/calendar-view/:sharedViewUuid": {
+			"label": "fp",
+			"why": "Public shared view by UUID with View.verifyPassword (packages/nocodb/src/services/calendar-datas.service.ts:149-156)."
+		},
+		"MEDIUM BOLA GET /api/v1/db/public/calendar-view/:sharedViewUuid/countByDate": {
+			"label": "fp",
+			"why": "Public shared view by UUID with View.verifyPassword (packages/nocodb/src/services/calendar-datas.service.ts:108-115)."
+		},
+		"MEDIUM BOLA GET /api/v2/public/calendar-view/:sharedViewUuid": {
+			"label": "fp",
+			"why": "Public shared view by UUID with View.verifyPassword (packages/nocodb/src/services/calendar-datas.service.ts:149-156)."
+		},
+		"MEDIUM BOLA GET /api/v2/public/calendar-view/:sharedViewUuid/countByDate": {
+			"label": "fp",
+			"why": "Public shared view by UUID with View.verifyPassword (packages/nocodb/src/services/calendar-datas.service.ts:108-115)."
+		},
+		"MEDIUM BOLA GET /api/v2/public/oauth/client/:clientId": {
+			"label": "fp",
+			"why": "Consent-screen lookup returning sanitised public client info (toPublicOAuthClient) (packages/nocodb/src/modules/oauth/controllers/oauth.controller.ts:39-53)."
+		},
+		"MEDIUM BOLA GET /api/v2/public/shared-view/:sharedViewUuid/downloadAttachment/:columnId/:rowId": {
+			"label": "fp",
+			"why": "Shared view download checks View.verifyPassword for the shared view (packages/nocodb/src/services/public-datas.service.ts:271)."
+		},
+		"MEDIUM BOLA GET /dl/:param1([a-zA-Z0-9_-]+)/:param2([a-zA-Z0-9_-]+)/:filename(*)": {
+			"label": "fp",
+			"why": "Capability URL: stored names carry a random suffix or nanoid dir (packages/nocodb/src/helpers/attachmentHelpers.ts:726-727; services/attachments.service.ts:133-137), path confined by joinUnder."
+		},
+		"MEDIUM BOLA GET /download/:filename(*)": {
+			"label": "fp",
+			"why": "Capability URL with random attachment names (packages/nocodb/src/helpers/attachmentHelpers.ts:726-727), path confined by joinUnder (controllers/attachments.controller.ts:119)."
+		},
+		"MEDIUM BOLA POST /api/v2/public/export/:publicDataUuid/:exportAs": {
+			"label": "fp",
+			"why": "Shared view UUID + verifyPassword + allowCSVDownload check + column restriction (packages/nocodb/src/modules/jobs/jobs/data-export/public-data-export.controller.ts:42-55)."
+		},
+		"MEDIUM UNSAFE_CONSUMPTION (app-wide)": {
+			"label": "fp",
+			"why": "Fires in packages/nocodb/src/run/testDocker.ts:111, a test/dev runner, not a production data path."
+		}
+	},
+	"scan2/pretix_pretix": {
+		"MEDIUM BOLA GET /forgot/recover": {
+			"label": "fp",
+			"why": "User loaded by id only to verify default_token_generator.check_token for that user (src/pretix/control/views/auth.py:388-391)."
+		},
+		"MEDIUM ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "DEBUG = True is in src/pretix/testutils/settings.py:56, the test settings, not production settings."
+		},
+		"MEDIUM JWT (app-wide)": {
+			"label": "fp",
+			"why": "SECRET_KEY comes from config or a per-install random file generated with get_random_string, not a hard-coded key (src/pretix/settings.py:81-90)."
+		},
+		"MEDIUM RATE_LIMIT POST /forgot": {
+			"label": "fp",
+			"why": "rate_limit('pwreset', user.pk, max_num=1, 24h) (src/pretix/control/views/auth.py:330)."
+		},
+		"MEDIUM RATE_LIMIT POST /login/2fa": {
+			"label": "fp",
+			"why": "django-otp device throttling via verify_is_allowed and a 300s 2FA window (src/pretix/control/views/auth.py:455-457, 534-535)."
+		},
+		"MEDIUM RATE_LIMIT POST /settings/email/verify": {
+			"label": "fp",
+			"why": "rate_limit('emailverify', user.pk, max_num=2, 300s) (src/pretix/control/views/user.py:920); code check caps attempts (base/models/auth.py:451)."
+		},
+		"MEDIUM RATE_LIMIT POST /{organizer}/{event}/auth": {
+			"label": "fp",
+			"why": "Takes a Django session key handed off from a parent session, not a password or code (src/pretix/presale/views/event.py:566-583)."
+		},
+		"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": {
+			"label": "fp",
+			"why": "The order links go by email to the address on the orders, rate-limited to one resend a day (src/pretix/presale/views/user.py:64); nothing is returned to the caller."
+		},
+		"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": {
+			"label": "tp",
+			"why": "No limiter or captcha on voucher application, so codes can be tried by script (src/pretix/presale/views/cart.py:449-460); default codes are long and random, so the practical risk is codes an organiser chose by hand."
+		},
+		"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": {
+			"label": "tp",
+			"why": "No limiter or captcha on voucher application, so codes can be tried by script (src/pretix/presale/views/cart.py:449-460); default codes are long and random, so the practical risk is codes an organiser chose by hand."
+		},
+		"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": {
+			"label": "tp",
+			"why": "No limiter or captcha on voucher application, so codes can be tried by script (src/pretix/presale/views/cart.py:449-460); default codes are long and random, so the practical risk is codes an organiser chose by hand."
+		}
+	},
+	"scan2/spiral-project_ihatemoney": {
+		"HIGH ERROR_LEAK (app-wide)": {
+			"label": "fp",
+			"why": "debug=True only in main() for `python -m ihatemoney.run`; the CLI and deployments use flask run / WSGI (ihatemoney/run.py:246, pyproject.toml:78)."
+		},
+		"HIGH JWT (app-wide)": {
+			"label": "tp",
+			"why": "Default SECRET_KEY 'tralala' is also baked into the Dockerfile and compose, with only a warning at startup (default_settings.py:5, Dockerfile:24, run.py:88)."
+		},
+		"MEDIUM RATE_LIMIT POST /password-reminder": {
+			"label": "tp",
+			"why": "No limiter; each POST emails the project contact (ihatemoney/web.py:389)."
+		},
+		"MEDIUM RATE_LIMIT POST /reset-password": {
+			"label": "tp",
+			"why": "No limiter; Limiter has no default limits and only login routes are decorated (web.py:421, utils.py:26)."
+		}
+	},
+	"scan3/AlistGo_alist": {
+		"MEDIUM RATE_LIMIT POST /<conf.URL.Path>/api/auth/2fa/verify": {
+			"label": "fp",
+			"why": "Authenticated 2FA enrolment: caller supplies both secret and code, so there is nothing to guess (server/handles/auth.go:250-265)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/v2/auth/login": {
+			"label": "fp",
+			"why": "Outbound qBittorrent client call, not a route this app serves (pkg/qbittorrent/client.go:81)."
+		},
+		"HIGH BFLA ALL /<conf.URL.Path>/debug/pprof/*name": {
+			"label": "fp",
+			"why": "Registered only when flags.Debug or flags.Dev (server/router.go:122), like the other setting-gated pprof listeners (relabelled for consistency)."
+		}
+	},
+	"scan3/FlowiseAI_Flowise": {
+		"MEDIUM RATE_LIMIT POST /api/v1/account/forgot-password": {
+			"label": "tp",
+			"why": "no limiter on account routes; the only limiters are per-chatflow and BullMQ dashboard (enterprise/routes/account.route.ts:27, index.ts:341)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/v1/account/register": {
+			"label": "tp",
+			"why": "no limiter on account routes (enterprise/routes/account.route.ts:9)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/v1/account/reset-password": {
+			"label": "tp",
+			"why": "no limiter (account.route.ts:29); token is a 21-char nanoid so guessing is impractical (enterprise/utils/tempTokenUtils.ts:26)"
+		},
+		"MEDIUM RATE_LIMIT POST /api/v1/account/verify": {
+			"label": "tp",
+			"why": "no limiter (account.route.ts:21); token is a nanoid, low guessing risk"
+		}
+	},
+	"scan3/semaphoreui_semaphore": {
+		"MEDIUM RATE_LIMIT POST /<webPath+\"api\">/auth/login": {
+			"label": "tp",
+			"why": "public router has only Store/JSON middleware; no limiter in api/ (api/router.go:169-172)"
+		},
+		"MEDIUM RATE_LIMIT POST /<webPath+\"api\">/auth/verify": {
+			"label": "tp",
+			"why": "TOTP passcode checked with no attempt limit (api/auth.go:231, api/router.go:173)"
+		}
+	},
+	"vulnerable/VAmPI": {
+		"HIGH ERROR_LEAK (app-wide)": {
+			"label": "tp",
+			"why": "Docker runs python app.py, which calls run(host='0.0.0.0', debug=True) (app.py:17, Dockerfile:16-17)."
+		},
+		"MEDIUM RATE_LIMIT POST /users/v1/register": {
+			"label": "tp",
+			"why": "Registration has no limiter anywhere in VAmPI (api_views/users.py:52)."
+		}
+	},
+	"vulnerable/apigoat": {
+		"HIGH BFLA GET /debug/info": {
+			"label": "tp",
+			"why": "Unauthenticated debug endpoint marked REMOVE in production (API8/routes.js:62)."
+		},
+		"HIGH BOLA DELETE /files/:filesId": {
+			"label": "tp",
+			"why": "Any signed-in user deletes any file by number; no owner check (API1/routes.js:163-165)."
+		},
+		"HIGH BOLA PATCH /books/:bookId": {
+			"label": "tp",
+			"why": "No auth at all; anyone can $set arbitrary fields on any book (API5/routes.js:101-108)."
+		},
+		"HIGH DATA_EXPOSURE GET /profiles/:user": {
+			"label": "fp",
+			"why": "Profile8 schema holds only username/name/email/number, no hashes or tokens (API8/Profile.js)."
+		},
+		"HIGH MASS_ASSIGNMENT POST /signup": {
+			"label": "tp",
+			"why": "isAdmin:req.body.isAdmin on account creation (API3/routes.js:75)."
+		},
+		"HIGH SECRET_IN_URL (app-wide)": {
+			"label": "tp",
+			"why": "OpenWeather appid hardcoded in URL (API10/routes.js:19)."
+		},
+		"MEDIUM BFLA POST /bookings": {
+			"label": "fp",
+			"why": "Booking a flight is an ordinary user action; a role check is not the fix (API6/routes.js:80)."
+		},
+		"MEDIUM BFLA POST /books": {
+			"label": "tp",
+			"why": "Any authenticated user can add to the shared book catalogue (API5/routes.js:48, the API5 BFLA lesson)."
+		},
+		"MEDIUM BOLA GET /files/:fileId": {
+			"label": "tp",
+			"why": "Any signed-in user reads any file by number (API1/routes.js:115-117)."
+		},
+		"MEDIUM BOLA GET /users/:userId": {
+			"label": "tp",
+			"why": "Any signed-in user reads any account by id (API3/routes.js:38-41)."
+		},
+		"MEDIUM DATA_EXPOSURE GET /users/:userId": {
+			"label": "tp",
+			"why": "Whole Account incl. password hash and isAdmin returned (API3/routes.js:48, API3/Account.js)."
+		},
+		"MEDIUM RATE_LIMIT POST /login": {
+			"label": "tp",
+			"why": "No limiter in any API*/app.js or routes (API2/routes.js:80)."
+		},
+		"MEDIUM RATE_LIMIT POST /signup": {
+			"label": "tp",
+			"why": "No limiter on signup (API3/routes.js:57)."
+		},
+		"MEDIUM SSRF GET /weather": {
+			"label": "tp",
+			"why": "location interpolated unencoded into the query string, so callers can add parameters to the fixed host (API7/routes.js:20, API10/routes.js:19)."
+		}
+	},
+	"vulnerable/vulnerable-rest-api": {
+		"HIGH BOLA DELETE /api/authors/:id": {
+			"label": "tp",
+			"why": "Only auth middleware; any signed-in user deletes any author (server/routes/authors.js:40-41), no ownership or admin check."
+		},
+		"HIGH BOLA DELETE /api/books/:id": {
+			"label": "tp",
+			"why": "Only auth middleware; any signed-in user deletes any book (server/routes/books.js:35-36)."
+		},
+		"HIGH BOLA DELETE /api/users/:id": {
+			"label": "tp",
+			"why": "Any signed-in user deletes any user by id; no self/admin check (server/routes/users.js:111-112)."
+		},
+		"HIGH BOLA PUT /api/authors/:id": {
+			"label": "tp",
+			"why": "Any signed-in user edits any author (server/routes/authors.js:27-28)."
+		},
+		"HIGH BOLA PUT /api/books/:id": {
+			"label": "tp",
+			"why": "Any signed-in user edits any book (server/routes/books.js:22-23)."
+		},
+		"HIGH BOLA PUT /api/users/:id": {
+			"label": "tp",
+			"why": "Any signed-in user changes another user's email and password by id (server/routes/users.js:46-65)."
+		},
+		"HIGH DATA_EXPOSURE GET /api/users": {
+			"label": "tp",
+			"why": "Dev vhost route returns every User incl. password hash with no auth (server/routes/usersDev.js:6-8, mounted startup/routes.js)."
+		},
+		"HIGH DATA_EXPOSURE POST /api/adminAuth": {
+			"label": "tp",
+			"why": "Sends the whole user doc incl. password hash (server/routes/adminAuth.js:22)."
+		},
+		"HIGH DATA_EXPOSURE POST /api/auth": {
+			"label": "tp",
+			"why": "Sends the whole user doc incl. password hash (server/routes/auth.js:16)."
+		},
+		"HIGH DATA_EXPOSURE POST /api/users": {
+			"label": "tp",
+			"why": "Sign-up echoes the saved user incl. bcrypt hash (server/routes/users.js:43)."
+		},
+		"HIGH JWT (app-wide)": {
+			"label": "tp",
+			"why": "jwt.verify accepts ['RS256','HS256'] with the public key, enabling algorithm confusion (server/middleware/auth.js:10)."
+		},
+		"HIGH MASS_ASSIGNMENT POST /api/users": {
+			"label": "tp",
+			"why": "new User(req.body) lets a sign-up set role ADMIN and credit (server/routes/users.js:33; models/user.js role enum)."
+		},
+		"HIGH SHADOW_ROUTE GET /api/users": {
+			"label": "tp",
+			"why": "dev.localhost vhost mounts an unauthenticated copy of GET /api/users that the main one guards with auth+admin (server/routes/usersDev.js:6 vs users.js:14)."
+		},
+		"HIGH SSRF PUT /api/users/:id": {
+			"label": "tp",
+			"why": "needle('get', req.body.url) fetches any client URL and returns the body (server/routes/users.js:51-66)."
+		},
+		"MEDIUM BFLA POST /api/authors": {
+			"label": "tp",
+			"why": "Any signed-in user creates catalog authors; no admin check (server/routes/authors.js:18)."
+		},
+		"MEDIUM BFLA POST /api/books": {
+			"label": "tp",
+			"why": "Any signed-in user creates catalog books; no admin check (server/routes/books.js:16)."
+		},
+		"MEDIUM BOLA GET /api/users/:name": {
+			"label": "tp",
+			"why": "Any signed-in user reads another user's email, role and credit by username (server/routes/users.js:19-23)."
+		},
+		"MEDIUM MASS_ASSIGNMENT POST /api/authors": {
+			"label": "fp",
+			"why": "Author schema has only name/email/job/about/phoneNumber, all meant to be client-set; no privileged field (server/models/author.js)."
+		},
+		"MEDIUM MASS_ASSIGNMENT POST /api/books": {
+			"label": "fp",
+			"why": "Book schema has only title/author/category/publishedDate, all client-set; no privileged field (server/models/book.js)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/adminAuth": {
+			"label": "tp",
+			"why": "Password check with no limiter anywhere in the app (server/routes/adminAuth.js:8-16)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/auth": {
+			"label": "tp",
+			"why": "Password check with no limiter anywhere in the app (server/routes/auth.js:7-13)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/otp": {
+			"label": "tp",
+			"why": "Unlimited OTP generation/emailing per username (server/routes/users.js:69-90)."
+		},
+		"MEDIUM RATE_LIMIT POST /api/users/verify": {
+			"label": "tp",
+			"why": "4-digit OTP compared with no attempt limit (server/routes/users.js:93-97)."
+		}
+	}
+}

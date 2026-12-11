@@ -272,3 +272,234 @@ either way.
 **Coverage gaps.** Parse Server registers its routes through its own router classes, so only 5 are
 mapped, and PocketBase routes lack their `/api` prefix. Findings on those two apps cover only the
 routes routeguard maps.
+
+## 8. Published advisories: does routeguard find the real bug?
+
+The tables above count findings. This one asks the question a buyer asks: given a real,
+published authorisation bug, does routeguard point at it? We took 20 GitHub Security Advisories
+(CWE-639, 862, 863, 285) from 9 open-source apps in languages routeguard reads, checked out the
+code just before each fix, scanned it, and looked for a finding on the vulnerable route.
+
+| Advisory | App | Bug | Result |
+|---|---|---|---|
+| [GHSA-jj5m-h57j-5gv7](https://github.com/advisories/GHSA-jj5m-h57j-5gv7) | Gogs | Cross-repository comment edit and delete | **Found** (HIGH, cross-parent BOLA) |
+| [GHSA-qm72-8prh-g92x](https://github.com/advisories/GHSA-qm72-8prh-g92x) | Gitea | Tracked-time delete not scoped to the issue | **Found** (HIGH, cross-parent BOLA) |
+| [GHSA-g8gc-6c4h-jg86](https://github.com/advisories/GHSA-g8gc-6c4h-jg86) | wger | `nutritional_values` reads any user's plan | **Found** (MEDIUM BOLA) |
+| [GHSA-x3vf-mgxj-7785](https://github.com/advisories/GHSA-x3vf-mgxj-7785) | Lemur | Non-admin role members rewrite roles | **Found** (HIGH BOLA) |
+| [GHSA-w8jj-cwmc-wgq2](https://github.com/advisories/GHSA-w8jj-cwmc-wgq2) | Ech0 | System logs readable by non-admins | **Found** (HIGH BFLA) |
+| [GHSA-m983-7426-5hrj](https://github.com/advisories/GHSA-m983-7426-5hrj) | Ech0 | Public `/api/allusers` | **Found** (MEDIUM data exposure) |
+| [GHSA-cv22-72px-f4gh](https://github.com/advisories/GHSA-cv22-72px-f4gh) | Gogs | Cross-repository label change | Near: label reads flagged, not the write |
+| [GHSA-cj9g-27ph-4cgv](https://github.com/advisories/GHSA-cj9g-27ph-4cgv) | wger | Routine logs readable by others | Near: LOW, by route name only |
+| [GHSA-8jcj-g9f4-qx42](https://github.com/advisories/GHSA-8jcj-g9f4-qx42) | memos | Any user deletes any reaction | **Found** (HIGH BOLA, gRPC-gateway route) |
+| [GHSA-8p44-g572-557h](https://github.com/advisories/GHSA-8p44-g572-557h) | memos | Any user changes or deletes any attachment | **Found** (HIGH BOLA, gRPC-gateway route) |
+| [GHSA-99m2-qwx6-2w6f](https://github.com/advisories/GHSA-99m2-qwx6-2w6f) | memos | Identity providers changed by non-admins | Missed: no record id to trace, the missing check is a role |
+| [GHSA-f95f-77jx-fcjc](https://github.com/advisories/GHSA-f95f-77jx-fcjc), [GHSA-jfmm-mjcp-8wq2](https://github.com/advisories/GHSA-jfmm-mjcp-8wq2), [GHSA-mr3j-p26x-72x4](https://github.com/advisories/GHSA-mr3j-p26x-72x4) | Vikunja | Link shares, attachments, comments | Missed: one generic handler, checks in model `CanRead` methods |
+| [GHSA-p9f5-h3rx-j5qw](https://github.com/advisories/GHSA-p9f5-h3rx-j5qw) | Gogs | Attachment download skips repository access | Missed: public UUID link, treated as intended |
+| [GHSA-xppv-4jrx-qf8m](https://github.com/advisories/GHSA-xppv-4jrx-qf8m) | wger | `permission_required` set without the mixin that enforces it | **Found** (HIGH BFLA), and a second view with the same mistake that upstream fixed later |
+| [GHSA-4h97-p9wq-chqj](https://github.com/advisories/GHSA-4h97-p9wq-chqj) | Lemur | Ownership check runs only on one branch | Missed: path-sensitive |
+| [GHSA-3vf6-64vr-3g56](https://github.com/advisories/GHSA-3vf6-64vr-3g56) | Open WebUI | Tasks cancelled before the ownership check | Missed: side effect before the check |
+| [GHSA-fwcm-rqvw-j3p7](https://github.com/advisories/GHSA-fwcm-rqvw-j3p7), [GHSA-8ghr-w65f-j3qr](https://github.com/advisories/GHSA-8ghr-w65f-j3qr) | FUXA | Guest access, operator-to-admin scheduler | Missed: runtime-mode and role semantics |
+
+**Result: 9 of 20 found, 2 near, 9 missed.** Before these rounds routeguard found 2 (Lemur, Ech0
+logs). The first round added three general checks, each tested on the fixed versions and on the 61
+earlier apps:
+
+- **Cross-parent BOLA (Go).** Under `/repos/:owner/:repo/comments/:id`, the role is checked on the
+  repository in the URL, but the comment is loaded by its own id and never tied to that repository.
+  Gitea and Gogs flag only the advisory routes; their fixed versions flag nothing.
+- **DRF object permissions skipped.** A permission class with only `has_object_permission` runs
+  through `get_object()`; `Plan.objects.get(pk=pk)` in an action walks past it.
+- **Open user lists.** `GetAllUsers()` behind no login. It also finds VAmPI's documented
+  `GET /users/v1` leak.
+
+A second round added:
+
+- **gRPC-gateway services.** Routes come from the `google.api.http` options in `.proto` files and
+  are handled by the Go method of the same name; the auth interceptor and its allowlist of public
+  methods decide which need a login. memos' reaction and attachment advisories are found.
+- **`permission_required` with nothing to enforce it** on a plain Django view.
+
+What a static tool cannot see here: checks that depend on runtime state (Lemur, FUXA), side effects
+ordered before the check (Open WebUI), and authorisation inside generic model methods (Vikunja).
+These are the cases `routeguard verify` against a running app is for.
+
+**Confirmed live.** Against Gitea 1.25.4 in Docker, `routeguard verify --allow-writes` with two
+users replayed the tracked-time finding: a collaborator removed from a private repository deleted
+their old time entry through their own repository's URL (204), while the direct URL refused (404).
+On 1.25.5 the same request is refused (404). Across all 725 replayed requests that was the only
+CONFIRMED verdict; public package indexes and the caller's own `/user/…` writes are no longer
+reported as leaks.
+
+## 9. Precision on 73 real apps, reviewed one by one
+
+Every HIGH and MEDIUM finding on the 73 pinned apps in `bench/corpus.json` was checked against the
+app's source and labelled true or false, with the deciding line, in `bench/reviews.json`. The
+benchmark (`node bench/run.js`) rescans them on every change and fails if a true finding is lost.
+
+| | True | False | Precision |
+|---|---|---|---|
+| First review | 128 | 277 | 31.6% |
+| After the fixes below | 129 | 110 | 54.0% |
+| After the second round | 129 | 85 | 60.3% |
+| After the third round | 129 | 54 | 70.5% |
+
+Two of the 128 were relabelled false for consistency: a passkey login (as Gitea's passkey login
+already was) and a profiler registered only in debug mode (as Mattermost's already was). Three
+voucher routes in pretix, found after the first review, were added as true.
+
+What the false findings had in common, and what changed:
+
+- **Checks declared, not called.** Fastify routes that list `config.permissions` for a global hook,
+  n8n controllers whose `@Middleware()` method checks access before every route, DRF
+  `throttle_classes` and `DEFAULT_THROTTLE_CLASSES`, and Django forms that call `rate_limit()`.
+- **Endpoints that exist only behind a setting.** pprof and metrics servers started after
+  `if !cfg.Metrics.Enable { return }`, a few calls up; `app.run(debug=True)` under `__main__` that no
+  Dockerfile or Procfile starts.
+- **Words that only look risky.** A sort `order`, a `verify` that checks an LFS object, a passkey
+  login, `system` as an adjective (`/agents/system/:id`), a "send a test" feature, client config and
+  static files under `/admin`, and reads under `/public/` or `/anchor/`.
+- **Checks one or two calls down.** A service that calls `canCreateMetric()`, a Go check handed the
+  request (`checkAttachmentPermission(ctx, r, attachment)`), an inline middleware that calls
+  `reqPackageAccess`, and a lookup limited to the parent the middleware loaded
+  (`GetByRepoID(c.Repo.Repository.ID, id)`).
+- **Calls that are not routes.** `$registry.get("application", name)`, Mongoose hooks and frontend
+  client calls with an options object.
+- **Copies that check inside the handler.** A second copy of a route with less middleware whose
+  handler validates the session or membership itself.
+
+The second round: decorators that set metadata a NestJS guard in the same file reads
+(`@MaintenanceRoute()`), first-run-only routes (`@Authenticated({ setup: true })`), `err.stack`
+only when an error object goes into a response (not `Resource.stack()` or `process.send`), verify
+links (`/email/verify`, `token-verify`) and demo resets that take no code, admin-only switches, Go
+secrets cleared in a helper or masked before the answer, enrolment routes that show the caller
+their own new secret, a caller handed to a Go handler as `viewer *User`, and client values that go
+encoded into a fixed host's query string.
+
+The third round: Go checks handed only the request that read the URL's id themselves
+(`validateRunID(ctx)`), `filename` and `path` parameters, public profile pages, catalogues the app
+ships (`/node-types/:name`, `credentialTypes.getByName`), admin pages that only return a version or
+config, writes to an in-memory `Map`, public forms under `/public/`, bodies checked by a validator
+middleware, scripts and test runners, a debugger bound to `127.0.0.1`, Django's `check_token(user,
+token)`, image files, and second copies of a route whose real handler, two calls down or in the
+viewset's `get_queryset()`, checks the caller.
+
+What is left is mostly checks inside model or service layers (growthbook's `canCreate` hooks,
+navidrome's `userFilter`, Gitea's runner-task checks), records public by design (RealWorld profiles,
+forum posts), and NestJS custom guards such as `@MaintenanceRoute()`.
+
+## 10. Confirmed live: memos
+
+The static scan of memos v0.25.2 flags the advisory routes HIGH (section 8). `routeguard verify
+--allow-writes` then replayed them in Docker against 0.25.2 and the fixed 0.25.3, with two ordinary
+users: Alice owns a private memo with a reaction and an attachment; Bob tries to reach them.
+
+| Route | 0.25.2 | 0.25.3 | Advisory |
+|---|---|---|---|
+| `PATCH /api/v1/memos/:name/attachments` (Bob replaces Alice's attachments) | CONFIRMED (200) | PROTECTED (403) | GHSA-8p44-g572-557h |
+| `PATCH /api/v1/memos/:name/relations` | CONFIRMED (200) | PROTECTED (403) | fixed in the same release |
+| `DELETE /api/v1/reactions/:name` (Bob deletes Alice's reaction) | CONFIRMED (200) | PROTECTED (403) | GHSA-8jcj-g9f4-qx42 |
+
+Since then `check` judges a write by its effect (section 14): it confirms one only when the owner's
+record, read before and after, changed or disappeared. The attachment and relation writes have a read
+route and stay confirmed by that test; `DELETE /api/v1/reactions/:name` has none, so a rerun would
+report it as inconclusive rather than confirmed.
+
+On 0.25.3, Bob was still refused the private memo itself but could list its reactions and
+attachments (filename, size) and post a comment on it; `verify` reported those as CONFIRMED. No
+advisory covers them. The current release (26.11.3) refuses all of them, so they were closed later.
+Setup: three accounts through the public sign-up (the first becomes the host and is not used),
+personal access tokens for Alice and Bob, and the record names in the config's `routes`.
+
+## 11. Confirmed live: wger, with `routeguard check`
+
+GHSA-xppv-4jrx-qf8m: wger's gym-config edit view set `permission_required` without the mixin that
+enforces it. The static scan flags it (section 8). `routeguard check` against the Docker images,
+with the built-in admin as the owner and an ordinary account as the other user, gave:
+
+| Request | wger 2.4 | wger 2.5 (fixed) |
+|---|---|---|
+| `GET /en/config/gym-config/edit` | CONFIRMED: owner, ordinary user and anonymous all 200 | REFUTED: all redirected to the login page |
+| Ordinary user submits the form (with its CSRF token, by hand) | 302, and the instance's default gym changed | 403, nothing changed |
+
+Getting there took three fixes, each now tested: Django `include(("app.urls", "name"))` and
+`i18n_patterns(...)` keep their prefixes (the route is `/{lang}/config/gym-config/edit`, not
+`/gym-config/edit`); `{lang}` is not a record id; and a page that differs only by its CSRF token is
+the same page, while a redirect to the login page is a refusal.
+
+Three apps are now confirmed live: Gitea (section 8), memos (section 10) and wger.
+
+## 12. Five apps the scan was never tuned on
+
+The 70% above was measured on the same apps the fixes were made against. To see what holds on new
+code, five apps were scanned cold and every HIGH and MEDIUM finding was reviewed against the source:
+Outline (Koa), remark42 (Go, routegroup), WriteFreely (Go, gorilla), LNbits (FastAPI) and Baby Buddy
+(Django).
+
+| | True | False |
+|---|---|---|
+| Cold scan | 2 | 42 |
+| After fixing the two framework gaps it exposed (FastAPI `check_super_user`, Go routegroup) | 2 | 23 (+2 not yet reviewed) |
+
+Both true findings are missing rate limits in WriteFreely (sign-up, password change). The access-control
+suspects were almost all false, for reasons a scan cannot fully see: checks in libraries and repository
+filters, limits applied to whole route groups, and records public by design. Of the "code facts", 2
+were true and 3 false.
+
+This is why routeguard now reports code facts as findings, lists access control as suspects, and
+leaves the verdict on those to `routeguard check` against a running copy (sections 10 and 11).
+
+## 13. `check` on two of the unseen apps
+
+The same two apps, run in Docker with two ordinary accounts each, and compared with the review in
+section 12:
+
+| App | Static suspect or fact | Review | `check` said |
+|---|---|---|---|
+| LNbits | BOLA `PUT /api/v1/assets/{asset_id}` | false | PROTECTED: the other user got 404 |
+| LNbits | the other 87 planned requests | (no findings) | nothing confirmed |
+| WriteFreely | RATE_LIMIT `POST /api/auth/login` | false (3-second throttle per account) | PROTECTED: 429 after 2 attempts |
+| WriteFreely | RATE_LIMIT `POST /api/me/password` | true | CONFIRMED: 20 wrong current passwords, none limited |
+| WriteFreely | RATE_LIMIT `POST /auth/login` (web form) | false | INCONCLUSIVE: every answer is a redirect, which would hide a limit |
+| WriteFreely | post writes `POST`/`DELETE /api/posts/{post}` | (no findings) | PROTECTED: 401 and 403 for the other user |
+
+Every verdict agreed with the human review or declined to decide. Getting there took four fixes to
+the probes, each now tested: the rate-limit probe sends common field names (`alias`, `pass`) or the
+config's own body (`"$form": true` for form-encoded ones), a web page gets a form, a password change is
+tried as the signed-in owner, and 400s and redirect-only answers are inconclusive, not confirmed. A
+blog alias or collection in the path is a public name, so an open read there is reported as PUBLIC
+for a person to confirm.
+
+## 14. `check` on Homebox, and two false confirmations it no longer makes
+
+Homebox (Go) has not been tuned on: the static map misses its login entirely (auth sits in its own
+handler chain), which is the case `check` is for. With two accounts in Docker, the first run reported
+seven CONFIRMED results, and both kinds were wrong:
+
+- `/debug/pprof` and `/debug/vars` "answered anyone": Homebox's web app serves its index page with 200
+  for every unknown path. `check` now requests a random path first, and an answer identical to that
+  page counts as 404.
+- `DELETE /api/v1/tags/{id}` "accepted another user's write": Homebox deletes only within the caller's
+  group and answers 204 either way; Alice's tag was still there. `check` now reads the record as the
+  owner before and after a write, and confirms only when it changed or is gone; with no read route
+  it says inconclusive.
+
+After both fixes: nothing confirmed, the tag delete reported as accepted but harmless, the profiler
+routes refuted. Both fixes are covered by tests.
+
+## 15. `check` on Tandoor Recipes, and four more false confirmations removed
+
+Tandoor (Django REST Framework, separate spaces per household) with two users in different spaces, an
+OAuth token each, and a private recipe of Alice's. By hand, Bob gets 404 on Alice's records. The first
+`check` run reported over a hundred CONFIRMED reads; every one was wrong:
+
+| Cause | Fix |
+|---|---|
+| Routes were requested without Django's trailing slash; `/api/recipe/1` is the app's own page for any signed-in user | Django routes keep their slash |
+| That page is served only to signed-in users, so the anonymous catch-all check missed it | the catch-all is also asked for as the owner, and only an HTML page counts |
+| Actions such as `/recipe/1/protecting/` return an empty page to everyone | page bookkeeping (`count`, `next`, `timestamp`) is not data, so two empty pages are inconclusive |
+| `pk: 1` in the config also named built-in records (group 1 "guest") | a read is inconclusive when the other user's own list holds the same id |
+
+After the fixes: nothing confirmed on Tandoor, matching the manual check, and VAmPI's documented BOLA
+still confirmed. Across the five apps run live so far that the scan was not tuned on (LNbits,
+WriteFreely, Homebox, Tandoor, plus memos in section 10), `check` now makes no false confirmations;
+each fix that got it there has a test.

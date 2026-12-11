@@ -5,6 +5,7 @@ import { GO_RULES } from "../src/go/rules.js"
 import { goAppRules } from "../src/go/app.js"
 import { bfla } from "../src/rules/bfla.js"
 import { rateLimit } from "../src/rules/rateLimit.js"
+import { userListing } from "../src/rules/userListing.js"
 import { inventory } from "../src/rules/inventory.js"
 
 const fixture = name => new URL(`./fixtures/go/${name}`, import.meta.url).pathname
@@ -13,7 +14,7 @@ async function scan(name) {
 	const routes = await mapGoRoutes(fixture(name))
 	const byRoute = new Map(routes.map(r => [`${r.method} ${r.path}`, r]))
 	const findings = [
-		...routes.flatMap(r => [...GO_RULES, bfla, rateLimit].map(rule => rule(r)).filter(Boolean)),
+		...routes.flatMap(r => [...GO_RULES, bfla, rateLimit, userListing].map(rule => rule(r)).filter(Boolean)),
 		...inventory(routes, fixture(name)),
 		...goAppRules(routes)
 	]
@@ -120,4 +121,62 @@ test("PocketBase-style router: Bind on a group and on a single route", async () 
 test("a directory with no Go files maps no Go routes", async () => {
 	const routes = await mapGoRoutes(new URL("./fixtures/app", import.meta.url).pathname)
 	assert.equal(routes.length, 0)
+})
+
+test("cross-parent: a child loaded by its own id under a parent the checks run on", async () => {
+	const { findings } = await scan("parents")
+	const cross = route => findings.find(f => f.route === route && /cross-parent/.test(f.owasp))
+	assert.equal(cross("DELETE /api/repos/:owner/:repo/comments/:id").severity, "HIGH", "poster or admin of the URL's repository")
+	assert.equal(cross("DELETE /api/repos/:owner/:repo/issues/:index/times/:id").severity, "HIGH", "the issue is the URL's, the tracked time is not tied to it")
+	assert.equal(cross("DELETE /api/repos/:owner/:repo/checked/:id"), undefined, "issue := GetIssueByID(comment.IssueID); issue.RepoID != repo")
+	assert.equal(cross("GET /api/repos/:owner/:repo/hooks/:id/deliveries"), undefined, "GetRepoHook(repo.ID, hookID) checked the id once")
+})
+
+test("a runner registering with its issued token, and a login handed to the identity provider", async () => {
+	const { has } = await scan("runners")
+	assert.ok(!has("BFLA", "POST /api/internal/runners"), "register.RegistrationToken")
+	assert.ok(has("BFLA", "POST /api/internal/reset"))
+	assert.ok(!has("RATE_LIMIT", "POST /api/auth/oidc/{provider}/login"))
+})
+
+test("the caller is whatever the app's own login stored on the context", async () => {
+	const { has } = await scan("callerkeys")
+	assert.ok(!has("BOLA", "GET /api/notes/:id"), "c.Set(\"mbr\", member) in Gatekeeper, then owner_id = m.ID")
+	assert.ok(has("BOLA", "GET /api/loose/:id"))
+})
+
+test("grpc-gateway: routes from the proto's http options, the auth interceptor and its public methods", async () => {
+	const { byRoute, has } = await scan("grpcgw")
+	assert.equal(byRoute.get("GET /api/v1/notes/:name").auth, false, "listed in publicMethods")
+	assert.equal(byRoute.get("DELETE /api/v1/notes/:name").auth, true, "ChainUnaryInterceptor(…AuthenticationInterceptor)")
+	assert.ok(has("BOLA", "DELETE /api/v1/notes/:name"), "request.GetName() reaches the driver unscoped")
+	assert.ok(!has("BOLA", "PATCH /api/v1/notes/:name"), "CreatorID: &user.ID from fetchCurrentUser")
+})
+
+test("a profiler registered only after an early return on a setting", async () => {
+	const { byRoute } = await scan("gated")
+	assert.match(byRoute.get("ALL /debug/pprof/profile").conditional ?? "", /MetricsSettings\.Enable/, "if !*p.cfg.MetricsSettings.Enable { return nil } in the caller")
+})
+
+test("checks one call down: a parent-scoped lookup, a check handed the request, an inline middleware, a one-row probe", async () => {
+	const { has, byRoute } = await scan("scoped")
+	assert.ok(!has("BOLA", "GET /api/repos/:owner/:repo/milestones/:id"), "GetMilestoneByRepoID(c.Repo.Repository.ID, id)")
+	assert.ok(has("BOLA", "GET /api/repos/:owner/:repo/loose/:id"))
+	assert.ok(!has("BOLA", "GET /api/attachments/:id"), "checkAttachmentPermission(c, &a)")
+	assert.equal(byRoute.get("GET /api/packages/:owner/:name/archive").role, true, "func(c) { reqPackageAccess(…)(c) } before the handler")
+	assert.ok(!has("DATA_EXPOSURE", "GET /setup"), "ListUsers with Limit: &limitOne")
+	assert.ok(has("DATA_EXPOSURE", "GET /everyone"))
+})
+
+test("a caller handed in as a parameter, a secret cleared in a helper, and an enrolment secret", async () => {
+	const { has } = await scan("injected")
+	assert.ok(!has("BFLA", "POST /api/tokens"), "Create(&Token{UserID: viewer.ID})")
+	assert.ok(has("BFLA", "POST /api/catalogue"))
+	assert.ok(!has("DATA_EXPOSURE", "POST /api/shares/{share}/auth"), "clearShare sets Password to \"\"")
+	assert.ok(!has("DATA_EXPOSURE", "POST /api/totp/enroll"), "the caller's own new secret")
+})
+
+test("a check handed only the request reads the URL id itself", async () => {
+	const { has } = await scan("runs")
+	assert.ok(!has("BOLA", "GET /_apis/runs/:run_id/artifacts/:artifact_id"), "validateRunID(ctx) reads run_id")
 })

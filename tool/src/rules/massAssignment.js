@@ -50,6 +50,8 @@ function calleeName(node) {
 // form never offered (role, isAdmin, credit, owner)
 export function massAssignment(route) {
 	if (!route.fn || route.method === "GET") return null
+	// validate(updateQaOverrideBodyValidator), celebrate(schema): the body is checked against a schema before the handler
+	if (route.middleware.some(m => /validat|schema|celebrate|zod|joi|yup|ajv/i.test(m))) return null
 	const { req } = handlerParams(route.fn)
 	const aliases = bodyAliases(route.fn, req)
 

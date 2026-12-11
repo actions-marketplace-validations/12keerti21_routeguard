@@ -59,6 +59,8 @@ export function consumption(root) {
 		findings.push({ ...finding, route: "(app-wide)", where: `${path.relative(root, file)}:${node.loc.start.line}` })
 
 	for (const file of listSourceFiles(root)) {
+		// scripts/, test runners and dev proxies do not serve users
+		if (/(^|\/)(scripts?|tests?|__tests__|e2e|fixtures?|dev|run)\/|[-_.](test|spec|dev)\.[jt]s$|testDocker/i.test(path.relative(root, file))) continue
 		const ast = parseFile(file)
 		if (!ast) continue
 

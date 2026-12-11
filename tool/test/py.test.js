@@ -86,6 +86,67 @@ test("django: splatted and reassigned urlpatterns, decorate_urlpatterns, members
 	assert.equal(findings.find(f => f.rule === "SSRF").severity, "MEDIUM", "both URLs the variable can hold have a fixed host")
 })
 
+test("flask: a project the auth decorator hands in, g.project, a password-checked admin form and a JWT peek", async () => {
+	const { findings, has } = await scan("flask-projects")
+	assert.ok(!has("BOLA", "DELETE /api/projects/{project_id}/bills/{bill_id}"), "need_auth swaps project_id for the signed-in project")
+	assert.ok(has("BOLA", "DELETE /api/projects/{project_id}/loose/{bill_id}"), "the project is handed in but the query ignores it")
+	assert.ok(!has("BOLA", "POST /{project_id}/delete/{bill_id}"), "Bill.query.get(g.project, bill_id)")
+	assert.ok(!has("BFLA", "POST /admin"), "check_password_hash on the admin form")
+	const jwts = findings.filter(f => f.rule === "JWT")
+	assert.equal(jwts.length, 1, "claims.get(\"iss\") alone is a peek, claims[\"sub\"] is a login")
+	assert.equal(jwts[0].severity, "HIGH")
+})
+
+test("django: SCIM token authenticators, SAML ACS callbacks and a library queryset", async () => {
+	const { byRoute, has } = await scan("idp")
+	assert.equal(byRoute.get("DELETE /scim/{source_slug}/v2/Users/{user_id}").role, true, "get_authenticators() returns a SCIM token auth")
+	assert.ok(has("BOLA", "DELETE /open/{source_slug}/v2/Users/{user_id}"), "the same view with a user login")
+	assert.ok(!has("BOLA", "POST /sso/{source_slug}/acs"), "a signed assertion, not a session")
+	assert.ok(!has("BOLA", "DELETE /settings/apps/{pk}/disable"), "super().get_queryset() from oauth2_provider")
+})
+
+test("drf: an object-level permission does not cover a query that skips get_object()", async () => {
+	const { byRoute, has } = await scan("objperm")
+	assert.equal(byRoute.get("GET /plan/{pk}/values").role, false, "has_object_permission alone is an owner check, not a role")
+	assert.ok(has("BOLA", "GET /plan/{pk}/values"), "Plan.objects.get(pk=pk).nutritional_values()")
+	assert.ok(!has("BOLA", "GET /plan/{pk}/summary"), "self.get_object() runs the object permission")
+})
+
+test("flask: views declared inside a blueprint factory, a dict .get and a rule check", async () => {
+	const { byRoute, has } = await scan("flask-factory")
+	assert.ok(byRoute.has("DELETE /queue/jobs/{job_id}"), "register_blueprint(queue.construct_blueprint(...)) with the factory's nested views")
+	assert.ok(has("BOLA", "DELETE /queue/jobs/{job_id}"))
+	assert.ok(!has("SSRF", "POST /queue/steps"), "browsersteps_sessions.get(id) reads a dict")
+	assert.ok(!has("RATE_LIMIT", "POST /queue/verify-condition-single-rule"), "verifies a rule, not a code")
+})
+
+test("flask: the caller is whatever the app's own login decorator put on g", async () => {
+	const { has } = await scan("callerattrs")
+	assert.ok(!has("BOLA", "GET /notes/{note_id}"), "g.mbr = load_member(token), then owner_id=g.mbr.id")
+	assert.ok(has("BOLA", "GET /loose/{note_id}"))
+})
+
+test("django: permission_required with nothing in the view's classes to enforce it", async () => {
+	const { findings, byRoute } = await scan("permattr")
+	const unenforced = route => findings.find(f => f.route === route && /permission_required/.test(f.message))
+	assert.equal(unenforced("POST /config/edit")?.severity, "HIGH", "FormMixin and Django's UpdateView never read it")
+	assert.equal(byRoute.get("POST /config/edit").auth, false, "and there is no login either")
+	assert.equal(unenforced("POST /config/checked"), undefined, "the project's mixin reads permission_required in dispatch")
+	assert.equal(byRoute.get("POST /config/checked").role, true)
+	assert.equal(unenforced("POST /config/django"), undefined, "PermissionRequiredMixin")
+})
+
+test("flask: app.run(debug=True) only when the file is started by hand", async () => {
+	const { findings } = await scan("runners")
+	assert.equal(findings.find(f => f.rule === "ERROR_LEAK").severity, "LOW", "under __main__, and no Dockerfile starts it")
+})
+
+test("django: i18n_patterns and include((module, app_name)) keep their prefixes", async () => {
+	const { byRoute, has } = await scan("i18n")
+	assert.ok(byRoute.has("POST /{lang}/config/gym-config/edit"), "/{lang}/ from i18n_patterns, config/ from the tuple include")
+	assert.ok(has("BFLA", "POST /{lang}/config/gym-config/edit"))
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })

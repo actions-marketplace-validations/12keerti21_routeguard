@@ -1,0 +1,8 @@
+{
+	"$comment": "names and paths this fixture uses",
+	"auth": ["gatekeeper"],
+	"role": ["hasCapability"],
+	"public": ["/status"],
+	"capabilityParams": ["slug"],
+	"ignorePaths": ["scripts/**"]
+}

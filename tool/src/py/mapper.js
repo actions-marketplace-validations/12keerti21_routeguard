@@ -4,13 +4,14 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { classify, ignoredRules } from "../mapper.js"
+import { callerAttrs } from "./flow.js"
 import { initPy, listPyFiles, parsePy, walk, field, lineOf, pyString, callName, callObject, posArgs, kwarg, pyParams, items } from "./ast.js"
 
 const VERBS = ["get", "post", "put", "patch", "delete", "head", "options"]
 // middleware and decorators that run on a route but say nothing about who is calling
-const NOT_ENFORCED = /get_db\b|generate_session|get_session|db_session|sessionmaker|SessionLocal|SessionDep|get_async_session|get_locale|translator|get_settings|pagination|optional|maybe|limit|throttle|cache|csrf|cors|gzip|logger|logging|log_request|access_log|trace|swagger|doc|deprecat|validate|schema|marshal|expect|response|inject|transaction|atomic|timer|metric|vary|never_cache|cached|etag|require_http_methods|require_(GET|POST|safe)|api_view|staticmethod|classmethod|property|wraps|response_model|db_session|with_session|use_kwargs|use_args|doc_|tags?$/i
+const NOT_ENFORCED = /unenforced|get_db\b|generate_session|get_session|db_session|sessionmaker|SessionLocal|SessionDep|get_async_session|get_locale|translator|get_settings|pagination|optional|maybe|limit|throttle|cache|csrf|cors|gzip|logger|logging|log_request|access_log|trace|swagger|doc|deprecat|validate|schema|marshal|expect|response|inject|transaction|atomic|timer|metric|vary|never_cache|cached|etag|require_http_methods|require_(GET|POST|safe)|api_view|staticmethod|classmethod|property|wraps|response_model|db_session|with_session|use_kwargs|use_args|doc_|tags?$/i
 const AUTH_NAME = /auth|login|logged|jwt|token|session|signed|current_?user|active_?user|require_?user|protect|bearer|api_?key|basic|oauth|oidc|keycloak|IsAuthenticated|permission|verified|get_current|requires/i
-const ROLE_NAME = /staff_member_required|admin|superuser|staff|role|permission_required|IsAdminUser|DjangoModelPermissions|DjangoObjectPermissions|scope|privilege|owner_?required|roles?_required|group_required|user_passes_test|PermissionRequired|has_?perm|rbac|acl|moderator|manager/i
+const ROLE_NAME = /staff_member_required|admin|super_?user|staff|role|permission_required|IsAdminUser|DjangoModelPermissions|DjangoObjectPermissions|scope|privilege|owner_?required|roles?_required|group_required|user_passes_test|PermissionRequired|has_?perm|rbac|acl|moderator|manager/i
 // DRF permission classes: AllowAny makes a view public whatever the defaults say
 const PUBLIC_PERMISSION = /^(AllowAny|permissions\.AllowAny)$/
 const READ_ONLY_OPEN = /OrReadOnly/
@@ -48,8 +49,13 @@ function normalisePath(p) {
 	return s.length > 1 ? s.replace(/\/$/, "") : s
 }
 
+// g.member = …, request.state.account = …: where a login leaves the caller, kept when the value is one
+const STORES = /\b((?:flask\.)?g|request\.state)\.(\w+)\s*=\s*([^\n]+)/g
+const CALLER_VALUE = /claims|token|jwt|session|user|account|member|principal|identity|subject/i
+
 export async function mapPyRoutes(root) {
 	await initPy()
+	callerAttrs.clear()
 	const files = listPyFiles(root)
 	const routes = []
 	Object.defineProperty(routes, "frameworks", { value: {} })
@@ -234,7 +240,10 @@ export async function mapPyRoutes(root) {
 		const out = [cls]
 		for (const b of cls.bases ?? []) {
 			const found = lookup(b, cls.file)
-			const target = found?.kind === "def" && found.methods ? found : (classes.get(b.split(".").at(-1)) ?? [])[0]
+			// from django.views.generic import UpdateView: a library class, not the project's own UpdateView elsewhere
+			const imp = info.get(cls.file)?.imports.get(b.split(".")[0])
+			const imported = imp && ![...moduleFiles.keys()].some(m => m === imp.module || m.startsWith(`${imp.module}.`))
+			const target = found?.kind === "def" && found.methods ? found : imported ? null : (classes.get(b.split(".").at(-1)) ?? [])[0]
 			if (target && target.node.id !== cls.node.id) out.push(...lineage(target, seen))
 		}
 		return out
@@ -286,12 +295,15 @@ export async function mapPyRoutes(root) {
 	const AUTH_BODY = /request\.user|current_user|get_jwt_identity|verify_jwt|jwt\.decode|Authorization|401|Unauthorized|abort\(\s*401|login_required|is_authenticated/
 	const ROLE_BODY = /is_admin|is_superuser|is_staff|\.admin\b|role|403|Forbidden|abort\(\s*403|has_perm/
 	function hintFor(name, file) {
-		if (classifyPy([name]).auth || NOT_ENFORCED.test(name)) return null
+		if (NOT_ENFORCED.test(name)) return null
+		const byName = classifyPy([name]).auth
 		const found = lookup(name.replace(/\(.*$/, ""), file)
 		const node = found?.node
 		if (!node || !(found.kind === "def" || found.kind === "method")) return null
 		const t = node.text
-		return AUTH_BODY.test(t) ? (ROLE_BODY.test(t) && /403|Forbidden|admin|superuser|staff/.test(t) ? "checksRole" : "checksAuth") : null
+		const hint = AUTH_BODY.test(t) ? (ROLE_BODY.test(t) && /403|Forbidden|admin|superuser|staff/.test(t) ? "checksRole" : "checksAuth") : null
+		if (byName || hint) for (const m of t.matchAll(STORES)) if (CALLER_VALUE.test(m[3])) callerAttrs.add(`${m[1].replace(/^flask\./, "")}.${m[2]}`)
+		return byName ? null : hint
 	}
 	const withHint = (name, file) => {
 		const h = hintFor(name, file)
@@ -398,6 +410,17 @@ export async function mapPyRoutes(root) {
 				const found = lookup(expr.text, file)
 				if (found?.kind === "object") return objects.get(key(found.file, found.name)) ?? null
 			}
+			// register_blueprint(construct_blueprint(...)): the factory's returned blueprint
+			if (expr.type === "call") {
+				const found = lookup(textOf(field(expr, "function")), file)
+				if (found?.kind !== "def" || found.node.type !== "function_definition") return null
+				let ret = null
+				walk(field(found.node, "body"), r => {
+					if (r.type === "function_definition" || r.type === "class_definition") return false
+					if (r.type === "return_statement" && r.namedChildren[0]?.type === "identifier") ret ??= r.namedChildren[0].text
+				})
+				return ret ? (objects.get(key(found.file, ret)) ?? null) : null
+			}
 			return null
 		}
 		for (const [file, fi] of info) {
@@ -502,7 +525,17 @@ export async function mapPyRoutes(root) {
 				}
 			}
 			for (const def of fi.defs.values()) {
-				if (def.node.type === "function_definition") visitDef(def, def.decorated)
+				if (def.node.type === "function_definition") {
+					visitDef(def, def.decorated)
+					// views declared inside a blueprint factory
+					walk(field(def.node, "body"), n => {
+						if (n.type === "class_definition") return false
+						if (n.type !== "decorated_definition") return
+						const inner = field(n, "definition")
+						if (inner?.type === "function_definition") visitDef({ node: inner, decorated: n, file, name: field(inner, "name").text }, n)
+						return false
+					})
+				}
 				// @ns.route("/x") class Thing(Resource)
 				if (def.node.type === "class_definition") {
 					for (const d of decoratorsOf(def.decorated)) {
@@ -658,6 +691,8 @@ export async function mapPyRoutes(root) {
 		// ROOT_URLCONF and DRF's default permission classes from settings
 		let rootConf = null
 		let defaultPermissions = []
+		// REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]: every DRF view is limited unless it says otherwise
+		let defaultThrottled = false
 		for (const fi of info.values()) {
 			const a = fi.assigns.get("ROOT_URLCONF")
 			if (a && !rootConf) rootConf = pyString(a, consts)
@@ -665,6 +700,7 @@ export async function mapPyRoutes(root) {
 			if (rf?.type === "dictionary")
 				for (const pair of rf.namedChildren.filter(c => c.type === "pair"))
 					if (pyString(field(pair, "key")) === "DEFAULT_PERMISSION_CLASSES") defaultPermissions = items(field(pair, "value")).map(v => (pyString(v) ?? v.text).split(".").at(-1))
+					else if (pyString(field(pair, "key")) === "DEFAULT_THROTTLE_CLASSES") defaultThrottled = items(field(pair, "value")).length > 0
 		}
 		const done = new Set()
 		const routers = new Map()
@@ -692,6 +728,11 @@ export async function mapPyRoutes(root) {
 		}
 		const entries = (list, file, prefix, mw, anchored, depth) => {
 			if (!list || depth > 8) return
+			// urlpatterns = i18n_patterns(path(…), …): every route under /{lang}/, /en/ by default
+			if (list.type === "call" && callName(list) === "i18n_patterns") {
+				for (const arg of posArgs(list)) entries({ type: "list", namedChildren: [arg] }, file, `${prefix}/{lang}`, mw, anchored, depth + 1)
+				return
+			}
 			if (list.type === "binary_operator") {
 				entries(field(list, "left"), file, prefix, mw, anchored, depth + 1)
 				entries(field(list, "right"), file, prefix, mw, anchored, depth + 1)
@@ -724,8 +765,9 @@ export async function mapPyRoutes(root) {
 				const full = `${prefix}/${route}`
 				if (view.type === "call" && callName(view) === "include") {
 					const target = posArgs(view)[0]
-					const modName = pyString(target, consts)
 					const tuple = target?.type === "tuple" ? target.namedChildren[0] : null
+					// include(("wger.config.urls", "config"), namespace="config"): a module and its app name
+					const modName = pyString(target, consts) ?? pyString(tuple, consts)
 					if (modName) {
 						const f = moduleFiles.get(modName)
 						if (f) expand(f, full, mw, anchored, depth + 1)
@@ -746,7 +788,7 @@ export async function mapPyRoutes(root) {
 						const found = lookup(target.text, file)
 						if (found?.kind === "module") expand(found.file, full, mw, anchored, depth + 1)
 						else if (found?.kind === "object") entries(found.node, found.file, full, mw, anchored, depth + 1)
-					} else if (tuple || target?.type === "list") entries(tuple ?? target, file, full, mw, anchored, depth + 1)
+					} else if ((tuple && tuple.type !== "string") || target?.type === "list") entries(tuple ?? target, file, full, mw, anchored, depth + 1)
 					continue
 				}
 				// path("admin/", admin.site.urls): Django's admin, staff only
@@ -788,8 +830,9 @@ export async function mapPyRoutes(root) {
 		const actionsOf = cls => {
 			const bases = allBases(cls)
 			const set = new Set(bases.flatMap(b => GENERIC[b] ?? []))
-			for (const a of Object.keys(ACTION)) if (classMethod(cls, a)) set.add(a)
+			// UpdateModelMixin brings partial_update; a view that only writes its own update() gets no PATCH
 			if (set.has("update")) set.add("partial_update")
+			for (const a of Object.keys(ACTION)) if (classMethod(cls, a)) set.add(a)
 			return set
 		}
 		// permission_classes, authentication mixins and method_decorator(login_required) on a class
@@ -798,8 +841,31 @@ export async function mapPyRoutes(root) {
 			const names = perms ? items(perms).map(p => textOf(p).split(".").at(-1)) : null
 			const mixins = allBases(cls).filter(b => /LoginRequired|PermissionRequired|UserPassesTest|Staff|Superuser|Admin|AccessMixin|Authenticated/i.test(b))
 			const decs = decoratorsOf(cls.decorated).map(d => nameOf(d))
-			const isDrf = allBases(cls).some(b => /APIView|ViewSet|GenericAPIView|Mixin$/.test(b))
-			const effective = names ?? (isDrf ? defaultPermissions : [])
+			// authentication_classes = [ScimTokenAuth], get_authenticators() returning one: a machine credential
+			const authenticators = lineage(cls).flatMap(c => [classAttr(c, "authentication_classes"), c.methods?.get("get_authenticators")?.node].filter(Boolean).flatMap(n => textOf(n).match(/\w*(Token|Key|Scim)\w*Auth\w*/gi) ?? []))
+			mixins.push(...authenticators)
+			// DRF mixins are ListModelMixin and the like; WgerFormMixin is a Django form mixin
+			const isDrf = allBases(cls).some(b => /APIView|ViewSet|GenericAPIView|ModelMixin$/.test(b))
+			// WgerPermission with only has_object_permission: an owner check that runs through get_object(), not a role
+			const objectLevel = n => {
+				const c = (classes.get(n) ?? [])[0]
+				return Boolean(c?.methods?.has("has_object_permission")) && !/is_staff|is_superuser|\.has_perms?\(|role|admin|groups/.test(field(c.methods.get("has_permission")?.node, "body")?.text ?? "")
+			}
+			const effective = (names ?? (isDrf ? defaultPermissions : [])).map(n => (objectLevel(n) ? "objectLevelAuth" : n))
+			// permission_required = "app.change_x" does nothing alone: PermissionRequiredMixin, or a mixin of the
+			// project whose code reads the attribute, enforces it
+			const readsAttr = attr => lineage(cls).some(c => [...(c.methods?.values() ?? [])].some(m => m.node.text.includes(attr)))
+			// DRF permission classes may read it themselves (ViewClassPermission), so only plain Django views count
+			if (!isDrf && classAttr(cls, "permission_required") && !allBases(cls).some(b => /PermissionRequired/.test(b)))
+				mixins.push(readsAttr("permission_required") ? "permission_required" : "unenforced_permission_attr")
+			if (classAttr(cls, "login_required")?.type === "true" && readsAttr("login_required")) mixins.push("login_required")
+			// throttle_classes = [AuthenticationThrottle], def get_throttles(self), or the DRF default
+			const throttles = classAttr(cls, "throttle_classes")
+			if ((throttles && items(throttles).length) || classMethod(cls, "get_throttles") || (isDrf && defaultThrottled && !throttles)) mixins.push("drfThrottle")
+			// form_class = AuthenticationForm whose clean() calls rate_limit("customer_login", …)
+			const form = classAttr(cls, "form_class")
+			const formCls = form && lookup(form.text, cls.file)
+			if (formCls?.node && /rate_?limit|throttl|ratelimit/i.test(lineage(formCls).map(c => c.node.text).join("\n"))) mixins.push("rateLimitedForm")
 			return { names: [...effective, ...mixins, ...decs], public: Boolean(names && names.length && names.every(n => PUBLIC_PERMISSION.test(n))) }
 		}
 		function viewSetRoutes(cls, base, mw, anchored, file, line) {

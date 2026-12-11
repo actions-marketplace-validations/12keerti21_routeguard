@@ -1,0 +1,17 @@
+syntax = "proto3";
+package notes.api.v1;
+
+service NoteService {
+  rpc GetNote(GetNoteRequest) returns (Note) {
+    option (google.api.http) = {get: "/api/v1/{name=notes/*}"};
+  }
+  rpc DeleteNote(DeleteNoteRequest) returns (Empty) {
+    option (google.api.http) = {delete: "/api/v1/{name=notes/*}"};
+  }
+  rpc UpdateNote(UpdateNoteRequest) returns (Note) {
+    option (google.api.http) = {
+      patch: "/api/v1/{note.name=notes/*}"
+      body: "note"
+    };
+  }
+}

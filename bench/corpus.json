@@ -1,0 +1,367 @@
+[
+	{
+		"id": "vulnerable/VAmPI",
+		"repo": "https://github.com/erev0s/VAmPI",
+		"commit": "f16052dce83f05847133ec98f01c5193a41de7d8"
+	},
+	{
+		"id": "vulnerable/apigoat",
+		"repo": "https://github.com/yusufarbc/apigoat",
+		"commit": "dd322222fd560d57496be23e617c0776f3952a03"
+	},
+	{
+		"id": "vulnerable/vulnerable-rest-api",
+		"repo": "https://github.com/bnematzadeh/vulnerable-rest-api",
+		"commit": "33467261f3ec6a2b0aa9b9ff08c30a39a5572b9b"
+	},
+	{
+		"id": "go/OWASP_crAPI",
+		"repo": "https://github.com/OWASP/crAPI",
+		"commit": "b5fc307f3e5f875809b095b771108ef342a33724"
+	},
+	{
+		"id": "go/alpody_golang-fiber-realworld-example-app",
+		"repo": "https://github.com/alpody/golang-fiber-realworld-example-app",
+		"commit": "134a4987a754975a555531116d8bf0de36c8951b"
+	},
+	{
+		"id": "go/binwiederhier_ntfy",
+		"repo": "https://github.com/binwiederhier/ntfy",
+		"commit": "aa97efef7e35143f52f4b5cdce4369fb5d76df2e"
+	},
+	{
+		"id": "go/go-gitea_gitea",
+		"repo": "https://github.com/go-gitea/gitea",
+		"commit": "a46dea66514b86cee5b58e137c3e020db6967dd2"
+	},
+	{
+		"id": "go/go-vikunja_vikunja",
+		"repo": "https://github.com/go-vikunja/vikunja",
+		"commit": "094af82c3a014e6b991fcc914febe1b162178b2f"
+	},
+	{
+		"id": "go/gothinkster_golang-gin-realworld-example-app",
+		"repo": "https://github.com/gothinkster/golang-gin-realworld-example-app",
+		"commit": "de2be2ab883217c609a22b3872f200d9fad9cfb9"
+	},
+	{
+		"id": "go/gotify_server",
+		"repo": "https://github.com/gotify/server",
+		"commit": "912af9f37414ab08fae0cfcc3941c4fd95c183aa"
+	},
+	{
+		"id": "go/knadh_listmonk",
+		"repo": "https://github.com/knadh/listmonk",
+		"commit": "4f711c7d22a83b8669cdab5d8368cf1214dfbcfb"
+	},
+	{
+		"id": "go/mattermost_mattermost",
+		"repo": "https://github.com/mattermost/mattermost",
+		"commit": "020fe1267374bc5d7fb5e1b32006f0f38e3e7c30"
+	},
+	{
+		"id": "go/miniflux_v2",
+		"repo": "https://github.com/miniflux/v2",
+		"commit": "b2058ff86894073e560cbe20c15b03c7a35e63b5"
+	},
+	{
+		"id": "go/photoprism_photoprism",
+		"repo": "https://github.com/photoprism/photoprism",
+		"commit": "7b41876253b5595055a81a9c36fbc29f2b87ec13"
+	},
+	{
+		"id": "go/usememos_memos",
+		"repo": "https://github.com/usememos/memos",
+		"commit": "44d6c4f38b590d63d20b81a6bdedcae35bb5413c"
+	},
+	{
+		"id": "go/woodpecker-ci_woodpecker",
+		"repo": "https://github.com/woodpecker-ci/woodpecker",
+		"commit": "c61b3813bf4f05bc5b33dff417916f2265c033ef"
+	},
+	{
+		"id": "go/xesina_golang-echo-realworld-example-app",
+		"repo": "https://github.com/xesina/golang-echo-realworld-example-app",
+		"commit": "e578590b51e93440c5bdfdb5a98578679c0ee383"
+	},
+	{
+		"id": "py/CTFd_CTFd",
+		"repo": "https://github.com/CTFd/CTFd",
+		"commit": "b88e0bf7f4c2d393fb2b32b09dd1fe6635d8b5fe"
+	},
+	{
+		"id": "py/dolevf_Damn-Vulnerable-GraphQL-Application",
+		"repo": "https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application",
+		"commit": "a961308c02d1fb462b192681c336b0739e432da7"
+	},
+	{
+		"id": "py/getredash_redash",
+		"repo": "https://github.com/getredash/redash",
+		"commit": "f561a53dc55eeb3f20615be951560dc78bb23f4c"
+	},
+	{
+		"id": "py/gothinkster_django-realworld-example-app",
+		"repo": "https://github.com/gothinkster/django-realworld-example-app",
+		"commit": "29c9d42831fa0cfc5a4aa7561f674396eacf20a2"
+	},
+	{
+		"id": "py/healthchecks_healthchecks",
+		"repo": "https://github.com/healthchecks/healthchecks",
+		"commit": "c1039ad23395162c5e2f17d324d8ccdaa60a1d14"
+	},
+	{
+		"id": "py/mealie-recipes_mealie",
+		"repo": "https://github.com/mealie-recipes/mealie",
+		"commit": "c3ee357d516a59b13f5d07d49d23b96d15a2e04c"
+	},
+	{
+		"id": "py/netbox-community_netbox",
+		"repo": "https://github.com/netbox-community/netbox",
+		"commit": "ddcb3ce2d2ae4c413baf5f6a0f46855eac91049e"
+	},
+	{
+		"id": "py/nsidnev_fastapi-realworld-example-app",
+		"repo": "https://github.com/nsidnev/fastapi-realworld-example-app",
+		"commit": "029eb7781c60d5f563ee8990a0cbfb79b244538c"
+	},
+	{
+		"id": "py/paperless-ngx_paperless-ngx",
+		"repo": "https://github.com/paperless-ngx/paperless-ngx",
+		"commit": "faa6f09f289bad52fe8dce9d97ab9e121ae37e6b"
+	},
+	{
+		"id": "py/tiangolo_full-stack-fastapi-template",
+		"repo": "https://github.com/tiangolo/full-stack-fastapi-template",
+		"commit": "77e550a73bb49dd2967622c5ed11bf7a49603c93"
+	},
+	{
+		"id": "py/wagtail_wagtail",
+		"repo": "https://github.com/wagtail/wagtail",
+		"commit": "21e272e03e7bf8cff1a08c2ce6e048e8b96b28f2"
+	},
+	{
+		"id": "py/we45_Vulnerable-Flask-App",
+		"repo": "https://github.com/we45/Vulnerable-Flask-App",
+		"commit": "b6a4f97afd466e83e1f60781494252dec1c37039"
+	},
+	{
+		"id": "real/NodeBB",
+		"repo": "https://github.com/NodeBB/NodeBB",
+		"commit": "ace15bc60ad4832b200d0f76e947a1edbb4ac114"
+	},
+	{
+		"id": "real/actual",
+		"repo": "https://github.com/actualbudget/actual",
+		"commit": "4ff4aac04f3c82e64aeef53bd68d0334194ebceb"
+	},
+	{
+		"id": "real/bulletproof-nodejs",
+		"repo": "https://github.com/santiq/bulletproof-nodejs",
+		"commit": "7ce1b4690c4e96659cb1ed0d367b08b3ab35a24b"
+	},
+	{
+		"id": "real/directus",
+		"repo": "https://github.com/directus/directus",
+		"commit": "4856582eec1ea426f115b79a875c44c819fe0b9d"
+	},
+	{
+		"id": "real/etherpad-lite",
+		"repo": "https://github.com/ether/etherpad-lite",
+		"commit": "9f78b1e5fd31479cc2fc2df1abe75e06f5273575"
+	},
+	{
+		"id": "real/express-rest-boilerplate",
+		"repo": "https://github.com/danielfsousa/express-rest-boilerplate",
+		"commit": "b8bed6d7cfce3cf2ef89ec1b5e47b52dfc50e874"
+	},
+	{
+		"id": "real/ghost",
+		"repo": "https://github.com/TryGhost/Ghost",
+		"commit": "53598531aecce4604b9a004b953fcc8526df5310"
+	},
+	{
+		"id": "real/habitica",
+		"repo": "https://github.com/HabitRPG/habitica",
+		"commit": "02edf1ae7c298f07d681d2e5817e0fb14852f170"
+	},
+	{
+		"id": "real/hackathon-starter",
+		"repo": "https://github.com/sahat/hackathon-starter",
+		"commit": "42fb2beaa517e15f888c50eeedcead9eeb08afcd"
+	},
+	{
+		"id": "real/hedgedoc",
+		"repo": "https://github.com/hedgedoc/hedgedoc",
+		"commit": "38f25ec8cc00bb8590c9fcd1b6e68c94d6865abc"
+	},
+	{
+		"id": "real/juice-shop",
+		"repo": "https://github.com/juice-shop/juice-shop",
+		"commit": "c9f99228d9d56afb5f5ca7925376292f7fa44b13"
+	},
+	{
+		"id": "real/kutt",
+		"repo": "https://github.com/thedevs-network/kutt",
+		"commit": "029da42b2459693681886665589fd9512d6b473c"
+	},
+	{
+		"id": "real/mongo-express",
+		"repo": "https://github.com/mongo-express/mongo-express",
+		"commit": "2ee1bac19fdbd33058a115766588a865c9af91f1"
+	},
+	{
+		"id": "real/node-express-boilerplate",
+		"repo": "https://github.com/hagopj13/node-express-boilerplate",
+		"commit": "179ae84efec61b14206d0305d941daed6c6d07f9"
+	},
+	{
+		"id": "real/node-express-realworld-example-app",
+		"repo": "https://github.com/gothinkster/node-express-realworld-example-app",
+		"commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b"
+	},
+	{
+		"id": "real/nodejs-backend-architecture-typescript",
+		"repo": "https://github.com/afteracademy/nodejs-backend-architecture-typescript",
+		"commit": "9a49d09c77d9c58772cb724f4c4fa144a66b68d4"
+	},
+	{
+		"id": "real/overleaf",
+		"repo": "https://github.com/overleaf/overleaf",
+		"commit": "e039ad26c5bf5422eb57b89fc7e57c75055e631d"
+	},
+	{
+		"id": "real/uptime-kuma",
+		"repo": "https://github.com/louislam/uptime-kuma",
+		"commit": "9431d55549e8967aff621cc27d19aacfc4037c92"
+	},
+	{
+		"id": "real/verdaccio",
+		"repo": "https://github.com/verdaccio/verdaccio",
+		"commit": "13e5bc79fefc2b41118216cd2fdc095209f0a330"
+	},
+	{
+		"id": "real/wiki",
+		"repo": "https://github.com/requarks/wiki",
+		"commit": "ef6e6d5eb8913306f1d2916a99f7810ada94f042"
+	},
+	{
+		"id": "scan/HumanSignal_label-studio",
+		"repo": "https://github.com/HumanSignal/label-studio",
+		"commit": "e5dffd93f407cf9fd7678c5997ae82c149c66a36"
+	},
+	{
+		"id": "scan/baserow_baserow",
+		"repo": "https://github.com/baserow/baserow",
+		"commit": "de1d26dc5ab116ad1dfbb25bcca31361128b6015"
+	},
+	{
+		"id": "scan/gogs_gogs",
+		"repo": "https://github.com/gogs/gogs",
+		"commit": "c2380640f6f0829354bb85a7cca4402e1adfa0d4"
+	},
+	{
+		"id": "scan/makeplane_plane",
+		"repo": "https://github.com/makeplane/plane",
+		"commit": "723bb178f97b87e80a23df9eed134eb1388d7465"
+	},
+	{
+		"id": "scan/n8n-io_n8n",
+		"repo": "https://github.com/n8n-io/n8n",
+		"commit": "9a699d2cdcf8f6ee560681c4e27979ed63cb7387"
+	},
+	{
+		"id": "scan/navidrome_navidrome",
+		"repo": "https://github.com/navidrome/navidrome",
+		"commit": "c9567f95e2871ff1e661b8757d17212c4b19c7d1"
+	},
+	{
+		"id": "scan/parse-community_parse-server",
+		"repo": "https://github.com/parse-community/parse-server",
+		"commit": "a3f152f64dfaefedf9d9bb3e4c4579413193daab"
+	},
+	{
+		"id": "scan/pocketbase_pocketbase",
+		"repo": "https://github.com/pocketbase/pocketbase",
+		"commit": "7f2773ec234b62d0b80ca47c508397cb3d0da3ea"
+	},
+	{
+		"id": "scan/sissbruecker_linkding",
+		"repo": "https://github.com/sissbruecker/linkding",
+		"commit": "27b7303baf41bb28babc610ac8eaa486e1ddfab5"
+	},
+	{
+		"id": "scan2/apache_superset",
+		"repo": "https://github.com/apache/superset",
+		"commit": "7a467326dcbf1bcad3bb1ac4aa3453ded1a3500b"
+	},
+	{
+		"id": "scan2/filebrowser_filebrowser",
+		"repo": "https://github.com/filebrowser/filebrowser",
+		"commit": "833d908884d5c801f30f5c098d7977177eb3a36b"
+	},
+	{
+		"id": "scan2/go-shiori_shiori",
+		"repo": "https://github.com/go-shiori/shiori",
+		"commit": "aebb4021a56048eed4c8feb325399be5f46e5470"
+	},
+	{
+		"id": "scan2/goauthentik_authentik",
+		"repo": "https://github.com/goauthentik/authentik",
+		"commit": "88d183827dbebfcb24d7252a19844cd467d73ddf"
+	},
+	{
+		"id": "scan2/growthbook_growthbook",
+		"repo": "https://github.com/growthbook/growthbook",
+		"commit": "a0e11413e6a1ecffb917d5e7befc04e3ddad656c"
+	},
+	{
+		"id": "scan2/hoppscotch_hoppscotch",
+		"repo": "https://github.com/hoppscotch/hoppscotch",
+		"commit": "6177eae1875ea4cc8fc46604d65bf85478912d85"
+	},
+	{
+		"id": "scan2/immich-app_immich",
+		"repo": "https://github.com/immich-app/immich",
+		"commit": "2998cfc4a802831abd3d8a2ccb422a570184f672"
+	},
+	{
+		"id": "scan2/nocodb_nocodb",
+		"repo": "https://github.com/nocodb/nocodb",
+		"commit": "bf74317f660ea4373659ac4591e432eab2e472e1"
+	},
+	{
+		"id": "scan2/pretix_pretix",
+		"repo": "https://github.com/pretix/pretix",
+		"commit": "2a920f6bebd5251c23a86c9c1bd92cd0005a7bab"
+	},
+	{
+		"id": "scan2/spiral-project_ihatemoney",
+		"repo": "https://github.com/spiral-project/ihatemoney",
+		"commit": "289986933806b21976ffdb1ff60a1345c827d0a7"
+	},
+	{
+		"id": "scan3/AlistGo_alist",
+		"repo": "https://github.com/AlistGo/alist",
+		"commit": "92e745360766cce32564f94a468cb576f577d27e"
+	},
+	{
+		"id": "scan3/FlowiseAI_Flowise",
+		"repo": "https://github.com/FlowiseAI/Flowise",
+		"commit": "9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb"
+	},
+	{
+		"id": "scan3/dgtlmoon_changedetection.io",
+		"repo": "https://github.com/dgtlmoon/changedetection.io",
+		"commit": "c80271a63362f829fd033525a66add618f92a385"
+	},
+	{
+		"id": "scan3/inventree_InvenTree",
+		"repo": "https://github.com/inventree/InvenTree",
+		"commit": "83cf4770f74a3a0548c3fce54101610dc51d577b"
+	},
+	{
+		"id": "scan3/semaphoreui_semaphore",
+		"repo": "https://github.com/semaphoreui/semaphore",
+		"commit": "67f4acb82ed777c15f71404e818da7a65d088782"
+	}
+]

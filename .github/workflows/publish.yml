@@ -1,0 +1,36 @@
+name: publish
+
+# Publishes routeguard-cli to npm when a version tag is pushed (git tag v2.3.0 && git push origin v2.3.0).
+# Uses npm trusted publishing: npm checks this workflow's GitHub identity, so no npm token is stored.
+# One-time setup on npmjs.com: routeguard-cli → Settings → Trusted Publisher → GitHub Actions,
+# owner 12keerti21, repository routeguard, workflow publish.yml.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # trusted publishing needs npm 11.5.1 or later
+      - run: npm install -g npm@11.6.0
+      - run: npm ci
+        working-directory: tool
+      - run: npm test
+        working-directory: tool
+      # the tag and package.json must agree, so a tag cannot publish a different version
+      - run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+        working-directory: tool
+      - run: npm publish --access public
+        working-directory: tool

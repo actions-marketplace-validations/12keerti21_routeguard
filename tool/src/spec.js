@@ -41,3 +41,40 @@ export function listSpecFiles(root) {
 	}
 	return { files, paths, basePath }
 }
+
+const METHODS = ["get", "post", "put", "patch", "delete"]
+
+// the routes one spec file lists, shaped like mapped routes, for verify to replay: /items/{id} becomes /items/:id
+export function specRoutes(file) {
+	const text = readFileSync(file, "utf8")
+	const found = []
+	let base = ""
+	if (file.endsWith(".json")) {
+		const spec = JSON.parse(text)
+		base = spec.basePath ?? new URL(spec.servers?.[0]?.url ?? "http://x/", "http://x").pathname
+		for (const [p, ops] of Object.entries(spec.paths ?? {}))
+			for (const m of METHODS) {
+				if (!ops[m]) continue
+				// security: [] on an operation opens it; otherwise the spec's own default applies
+				const security = ops[m].security ?? spec.security ?? []
+				found.push({ method: m.toUpperCase(), path: p, auth: security.length > 0 })
+			}
+	} else {
+		base = text.match(/^basePath:\s*['"]?(\/\S*?)['"]?\s*$/m)?.[1] ?? text.match(/^servers:\s*\n\s*-\s*url:\s*['"]?([^'"\s]+)/m)?.[1]?.replace(/^https?:\/\/[^/]+/, "") ?? ""
+		const block = text.split(/^paths:\s*$/m)[1]?.split(/^\S/m)[0] ?? ""
+		let current = null
+		for (const line of block.split("\n")) {
+			const p = line.match(/^ {2}['"]?(\/[^'":\s]*)['"]?:\s*$/)
+			if (p) current = p[1]
+			const m = line.match(/^ {4}(get|post|put|patch|delete):\s*$/)
+			if (m && current) found.push({ method: m[1].toUpperCase(), path: current, auth: false })
+		}
+	}
+	const prefix = base.replace(/\/$/, "")
+	const rel = path.basename(file)
+	return found.map(r => {
+		const route = { ...r, path: `${prefix}${r.path}`.replace(/\{(\w+)\}/g, ":$1"), middleware: ["openapi"], handler: "?", role: false, file: rel, line: 0 }
+		Object.defineProperty(route, "fn", { value: null })
+		return route
+	})
+}

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
 import { parse } from "@babel/parser"
+import { judgeBody, verdictOf } from "./behaviour.js"
 
 const FRAMEWORK = [
 	["express", /^express$/],
@@ -12,7 +13,7 @@ const FRAMEWORK = [
 
 // objects that register routes: router, app, api, apiRouter, server (not cache.get or map.get)
 const ROUTER_OWNER = /router|^app$|app\b|^api|route|server/i
-const METHODS = new Set(["get", "post", "put", "patch", "delete", "all", "options", "head"])
+const METHODS = new Set(["get", "post", "put", "patch", "delete", "del", "all", "options", "head"])
 // static and frontend code holds no Express routes; juice-shop keeps challenge snippets in data/static
 const SKIP_DIRS = new Set([
 	"node_modules", "dist", "build", "coverage", "client", "frontend", "public", "static",
@@ -28,7 +29,7 @@ const SOURCE = /\.(c|m)?(j|t)s$/
 // requireGroupMemberManagement, ensureProjectAccess, checkOwner: a named check on a right, not on login
 // scimAuth: a provisioning token only the identity provider holds
 const ROLE =
-	/admin|role|scim|permission|owner|rbac|acl|can[A-Z]|scope|^is_?(?!auth|logged|signed|valid|verified)[a-z]+$|^(require|ensure|check|assert|verify)_?\w*(manag|access|member|owner|permission|role|staff|privilege|collaborat)/i
+	/admin|role|scim|infra_?token|permission|owner|rbac|acl|can[A-Z]|scope|^is_?(?!auth|logged|signed|valid|verified)[a-z]+$|^(require|ensure|check|assert|verify)_?\w*(manag|access|member|owner|permission|role|staff|privilege|collaborat)/i
 // auth('manageUsers'), permit('editor'): a guard called with the right it demands
 const PERMISSION_CALL = /(^|\.)(auth|authori[sz]e|permit|allow|can|requires?|guard)\((?!\))/i
 // matched against a function's own name: isAuthenticated, checkAuth, auth.jwt, verifyToken, apiAuth
@@ -187,11 +188,24 @@ function unwrapHandler(node) {
 // plumbing, not access control
 const NOISE = /^(cors|vhost|morgan|compression|helmet|cookieParser|bodyParser|express\.(json|urlencoded|static|text|raw))\b/
 
+// where each middleware name was written, so its body can be judged once every file is read
+let sites = null
+let siteFile = null
+
 // [auth, admin] and auth, admin both mean two middlewares
 function flattenMiddleware(args) {
 	return args
 		.flatMap(a => (a.type === "ArrayExpression" ? a.elements : [a]))
-		.map(nameOf)
+		.map(a => {
+			const name = nameOf(a)
+			if (name === "<inline>") {
+				// (req, res, next) => { if (!req.user) return res.sendStatus(401); next() }
+				const verdict = verdictOf(judgeBody(a, siteFile, null))
+				return verdict ? `<inline ${verdict}>` : name
+			}
+			if (name && sites) sites.set(name, [...(sites.get(name) ?? []), { file: siteFile, node: a }])
+			return name
+		})
 		.filter(name => name && !NOISE.test(name))
 }
 
@@ -215,8 +229,80 @@ function chainRootNode(object) {
 	return node
 }
 
+// app.use(async (req, res, next) => { if (whitelist.some(u => req.path.startsWith(u))) next(); else verifyToken(req, res, next) }):
+// a global login with an allow-list; returns the allow-list's name, "" when it has none, null when it is no login
+function inlineLogin(fn) {
+	let login = false
+	let allow = ""
+	// const isWhitelisted = allowed.some(…); if (isWhitelisted) next()
+	const locals = new Map()
+	walk(fn.body, n => {
+		if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init) locals.set(n.id.name, n.init)
+	})
+	walk(fn.body, n => {
+		// if (allowed.some(…)) next(): the list whose branch lets the request through, not a later deny-list
+		if (n.type === "IfStatement" && !allow) {
+			let some = null
+			walk(n.test.type === "Identifier" ? (locals.get(n.test.name) ?? n.test) : n.test, t => {
+				if (isCallNode(t) && isMemberNode(t.callee) && t.callee.property?.name === "some" && t.callee.object?.type === "Identifier" && /startsWith/.test(JSON.stringify(t.arguments[0]?.body ?? {}))) some = t.callee.object.name
+			})
+			const body = n.consequent.type === "BlockStatement" ? n.consequent.body : [n.consequent]
+			if (some && body.some(st => st.type === "ExpressionStatement" && isCallNode(st.expression) && st.expression.callee.name === "next")) allow = some
+		}
+		if (!isCallNode(n)) return
+		const callee = nameOf(n.callee) ?? ""
+		if (callee !== "next" && matches(AUTH, callee)) login = true
+	})
+	return login ? allow : null
+}
+
+// Fastify: hooks that run before the handler, in a route's options or on the whole plugin
+const FASTIFY_HOOKS = ["onRequest", "preParsing", "preValidation", "preHandler", "beforeHandler"]
+// config: { permissions: ["manage:system"] }: a right the app's own hook checks before every route
+const configRights = obj => {
+	const config = obj.properties.find(p => p.key?.name === "config")?.value
+	const rights = config?.type === "ObjectExpression" ? config.properties.find(p => /^(permissions?|roles?|scopes?|rights?)$/.test(p.key?.name ?? ""))?.value : null
+	if (!rights || (rights.type === "ArrayExpression" && rights.elements.length === 0)) return []
+	const list = rights.type === "ArrayExpression" ? rights.elements.map(e => e?.value ?? "…").join(", ") : "…"
+	return [{ type: "Identifier", name: `routePermissions(${list})` }]
+}
+const fastifyHooks = obj =>
+	obj?.type === "ObjectExpression"
+		? [...obj.properties.filter(p => FASTIFY_HOOKS.includes(p.key?.name)).flatMap(p => (p.value.type === "ArrayExpression" ? p.value.elements : [p.value])), ...configRights(obj)]
+		: []
+const prop = (obj, name) => obj.properties.find(p => (p.key?.name ?? p.key?.value) === name)?.value
+// options.prefix + "articles": the plugin's prefix is the mount's business, the rest is the path
+const fastifyPath = node => {
+	if (node?.type === "BinaryExpression" && isMemberNode(node.left) && node.left.property?.name === "prefix") {
+		const rest = stringValue(node.right)
+		return rest === null ? null : `/${rest.replace(/^\//, "")}`
+	}
+	return stringValue(node)
+}
+
+const optionalLogin = node =>
+	isCallNode(node) &&
+	node.arguments.some(a => a.type === "ObjectExpression" && a.properties.some(p => (p.key?.name === "passthrough" && p.value?.value === true) || (p.key?.name === "credentialsRequired" && p.value?.value === false)))
+
+// Koa: router.routes() mounts the router itself, router.allowedMethods() is plumbing
+function koaToExpress(node) {
+	if (!node || typeof node.type !== "string") return node
+	for (const key of Object.keys(node)) {
+		if (key === "loc") continue
+		const child = node[key]
+		const fix = c => {
+			if (isCallNode(c) && isMemberNode(c.callee) && c.arguments.length === 0 && ["routes", "middleware"].includes(c.callee.property?.name) && c.callee.object.type === "Identifier") return c.callee.object
+			return koaToExpress(c)
+		}
+		if (Array.isArray(child)) node[key] = child.filter(c => !(isCallNode(c) && c.callee?.property?.name === "allowedMethods")).map(c => (c && typeof c.type === "string" ? fix(c) : c))
+		else if (child && typeof child.type === "string") node[key] = fix(child)
+	}
+	return node
+}
+
 function scanFile(file) {
-	const ast = parseFile(file)
+	siteFile = file
+	const ast = koaToExpress(parseFile(file))
 	const result = {
 		file,
 		requires: new Map(),
@@ -234,9 +320,23 @@ function scanFile(file) {
 		defaultExport: null,
 		createsApp: false,
 		functions: new Map(),
+		wrapped: new Map(),
+		aliases: new Map(),
+		// koaJwt({ passthrough: true }), expressjwt({ credentialsRequired: false }): a token is read, not required
+		optional: new Set(),
+		// export const MaintenanceRoute = () => applyDecorators(SetMetadata(…)) next to a CanActivate guard that reads it
+		guardDecorators: new Set(),
 		frameworks: new Set()
 	}
 	if (!ast) return result
+	const source = readFileSync(file, "utf8")
+	if (/implements\s+CanActivate|canActivate\s*\(/.test(source))
+		walk(ast, node => {
+			const fn = node.type === "VariableDeclarator" && node.id.type === "Identifier" ? node.init : node.type === "FunctionDeclaration" ? node : null
+			if (!fn || !isFunctionNode(fn)) return
+			const name = node.id?.name
+			if (name && /^[A-Z]/.test(name) && /SetMetadata\(/.test(source.slice(fn.start, fn.end))) result.guardDecorators.add(name)
+		})
 
 	// const api = Router().use(a).use(b): calls on that chain belong to "api", not to "Router()"
 	const chainOwners = new Map()
@@ -255,6 +355,11 @@ function scanFile(file) {
 	walk(ast, node => {
 		if ((node.type === "ReturnStatement" || node.type === "AwaitExpression") && isCallNode(node.argument)) consumed.add(node.argument)
 		if (isMemberNode(node) && ["then", "catch", "finally"].includes(node.property?.name) && isCallNode(node.object)) consumed.add(node.object)
+		// { addConfig: config => restApi.post("/onboarding/config", config) }: an API client's method table
+		if (node.type === "ObjectProperty" && node.value?.type === "ArrowFunctionExpression" && isCallNode(node.value.body)) consumed.add(node.value.body)
+		// const testLoginMethod = body => client.post("/loginmethod/test", body)
+		if (node.type === "VariableDeclarator" && node.init?.type === "ArrowFunctionExpression" && isCallNode(node.init.body) && isMemberNode(node.init.body.callee) && /client|api$|axios|http|fetch/i.test(nameOf(node.init.body.callee.object) ?? ""))
+			consumed.add(node.init.body)
 	})
 	const chainRoot = object => {
 		const root = chainRootNode(object)
@@ -273,7 +378,9 @@ function scanFile(file) {
 		if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init) {
 			let init = node.init
 			while (["TSAsExpression", "TSSatisfiesExpression"].includes(init.type) || (isCallNode(init) && nameOf(init.callee) === "Object.freeze")) init = init.expression ?? init.arguments[0]
-			if (["StringLiteral", "TemplateLiteral", "ObjectExpression", "BinaryExpression"].includes(init?.type)) result.constants.set(node.id.name, init)
+			if (["StringLiteral", "TemplateLiteral", "ObjectExpression", "BinaryExpression", "ArrayExpression"].includes(init?.type)) result.constants.set(node.id.name, init)
+			// const allowed = WHITELIST_URLS.filter(…): the list it narrows
+			if (isCallNode(init) && isMemberNode(init.callee) && init.callee.property?.name === "filter" && init.callee.object?.type === "Identifier") result.aliases.set(node.id.name, init.callee.object.name)
 		}
 		if (node.type === "TSEnumDeclaration")
 			result.constants.set(node.id.name, { type: "Enum", members: new Map(node.members.map(m => [m.id.name ?? m.id.value, m.initializer])) })
@@ -286,6 +393,9 @@ function scanFile(file) {
 			if (target) for (const sp of node.specifiers) if (sp.local) result.reexportNamed.set(sp.exported.name ?? sp.exported.value, { file: target, name: sp.local.name })
 		}
 
+		if (node.type === "AssignmentExpression" && nameOf(node.left) === "module.exports" && optionalLogin(node.right)) result.optional.add("default")
+		if (node.type === "ExportDefaultDeclaration" && optionalLogin(node.declaration)) result.optional.add("default")
+		if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && optionalLogin(node.init)) result.optional.add(node.id.name)
 		if (node.type === "AssignmentExpression" && nameOf(node.left) === "module.exports" && node.right.type === "Identifier")
 			result.defaultExport = node.right.name
 		if (node.type === "ExportDefaultDeclaration")
@@ -325,6 +435,9 @@ function scanFile(file) {
 				for (const p of node.id.properties)
 					if (p.value?.type === "Identifier") result.named.set(p.value.name, { file: target, name: p.key.name })
 		}
+		// const controller = wrapController(rawController): the module's functions behind a wrapper
+		if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && isCallNode(node.init) && node.init.callee.name !== "require" && node.init.arguments.length === 1 && node.init.arguments[0].type === "Identifier")
+			result.wrapped.set(node.id.name, node.init.arguments[0].name)
 		// import users from "./users" and import { getUser } from "./users"
 		if (node.type === "ImportDeclaration") {
 			const target = resolveModule(file, node.source.value)
@@ -396,15 +509,43 @@ function scanFile(file) {
 			} else {
 				// app.use(auth) is middleware, app.use(usersRouter) mounts at "", sorted out once every file is read
 				const idents = node.arguments.filter(a => a.type === "Identifier").map(a => a.name)
-				result.uses.push({ owner, middleware: flattenMiddleware(node.arguments), idents, line })
+				const use = { owner, middleware: flattenMiddleware(node.arguments), idents, line }
+				const allow = node.arguments.length === 1 && isFunctionNode(node.arguments[0]) ? inlineLogin(node.arguments[0]) : null
+				if (allow !== null) {
+					use.middleware = ["inlineAuth"]
+					if (allow) use.allow = allow
+				}
+				result.uses.push(use)
 			}
 			return
 		}
 
+		// fastify.addHook("onRequest", fastify.authenticate): every route of this plugin
+		if (method === "addHook" && FASTIFY_HOOKS.includes(stringValue(first)) && rest[0]) {
+			result.uses.push({ owner, middleware: flattenMiddleware([rest[0]]), idents: [], line })
+			return
+		}
+		// fastify.route({ method: "GET", url: "/x", onRequest: [auth], handler })
+		if (method === "route" && first?.type === "ObjectExpression" && prop(first, "handler")) {
+			const methods = prop(first, "method")
+			const list = methods?.type === "ArrayExpression" ? methods.elements.map(stringValue) : [stringValue(methods)]
+			const routePath = fastifyPath(prop(first, "url") ?? prop(first, "path"))
+			if (routePath === null) return
+			for (const m of list.filter(Boolean)) result.routes.push(routeEntry(owner, m.toLowerCase(), routePath, [...fastifyHooks(first), prop(first, "handler")], line))
+			return
+		}
+		// fastify.get("/x", { preHandler: [auth] }, handler)
+		// client.post(url, { type }, { headers }) in a frontend service is a request, not a route
+		if (METHODS.has(method) && rest.length > 1 && rest[0].type === "ObjectExpression" && handlerLike(rest.at(-1)) && !consumed.has(node) && fastifyPath(first) !== null) {
+			result.routes.push(routeEntry(owner, method, fastifyPath(first), [...fastifyHooks(rest[0]), ...rest.slice(1)], line))
+			return
+		}
 		if (!METHODS.has(method)) return
 		if (consumed.has(node) && !isFunctionNode(unwrapHandler(node.arguments.at(-1))) && !/router|^app$|server/i.test(nameOf(chainRootNode(node.callee.object)) ?? "")) return
 		if (routePath !== null && rest.length > 0) {
 			if (!handlerLike(rest.at(-1))) return
+			// $registry.get("application", name), cache.get("users", id): a lookup by key, not a path
+			if (!/^([/*]|$)/.test(routePath) && !ROUTER_OWNER.test(owner ?? "")) return
 			result.routes.push(routeEntry(owner, method, routePath, rest, line))
 			return
 		}
@@ -444,10 +585,23 @@ function decoratorMiddleware(decorators) {
 			out.push(...flattenMiddleware(d.expression.arguments.map(a => (a.type === "NewExpression" ? a.callee : a))))
 			continue
 		}
+		if (decoratorOption(d, "public")) continue
 		const label = nameOf(d.expression)
 		if (label) out.push(label)
+		// @Authenticated({ admin: true }), @Auth({ permission: Permission.AdminRead }): the options name a right
+		if (["admin", "role", "roles", "permission", "permissions"].some(k => decoratorOption(d, k))) out.push("requireRole")
 	}
 	return out
+}
+
+// the value of a key in a decorator's options object, unless it is false
+function decoratorOption(d, key) {
+	if (!isCallNode(d.expression)) return null
+	for (const arg of d.expression.arguments) {
+		const value = arg.type === "ObjectExpression" && arg.properties.find(p => p.key?.name === key)?.value
+		if (value && !(value.type === "BooleanLiteral" && !value.value)) return value
+	}
+	return null
 }
 
 function decoratedRoutes(cls) {
@@ -457,7 +611,9 @@ function decoratedRoutes(cls) {
 	const arg = isCallNode(controller.expression) ? controller.expression.arguments[0] : null
 	const base = stringValue(arg) ?? stringValue(arg?.properties?.find(p => p.key?.name === "path")?.value) ?? ""
 	const classMiddleware = decoratorMiddleware(cls.decorators)
-	const classPublic = cls.decorators.some(d => PUBLIC_DECORATOR.test(decoratorName(d)))
+	const classPublic = cls.decorators.some(d => PUBLIC_DECORATOR.test(decoratorName(d)) || decoratorOption(d, "public"))
+	// n8n: @Middleware() async hasWorkflowAccess(req, res, next) runs before every route of the controller
+	const classChecks = cls.body.body.filter(m => m.type === "ClassMethod" && m.decorators?.some(d => decoratorName(d) === "Middleware"))
 	const routes = []
 	for (const member of cls.body.body) {
 		if (member.type !== "ClassMethod" || !member.decorators) continue
@@ -467,10 +623,12 @@ function decoratedRoutes(cls) {
 			const [pathArg, options] = isCallNode(d.expression) ? d.expression.arguments : []
 			const paths = pathArg?.type === "ArrayExpression" ? pathArg.elements.map(stringValue) : [stringValue(pathArg) ?? ""]
 			const middleware = [...classMiddleware, ...decoratorMiddleware(member.decorators)]
-			const open = classPublic || member.decorators.some(x => PUBLIC_DECORATOR.test(decoratorName(x)))
+			const open = classPublic || member.decorators.some(x => PUBLIC_DECORATOR.test(decoratorName(x)) || decoratorOption(x, "public"))
+			// @Authenticated({ public: true, setup: true }): open only until the first admin exists
+			if (member.decorators.some(x => decoratorOption(x, "setup"))) middleware.push("setupOnly")
 			for (const routePath of paths.filter(p => p !== null))
 				routes.push({
-					guards: [],
+					guards: classChecks,
 					owner: `@${cls.id?.name ?? "controller"}`,
 					method: method.toUpperCase(),
 					path: joinPath(joinPath(CONTROLLER[kind], base), routePath),
@@ -497,7 +655,7 @@ function routeEntry(owner, method, routePath, args, line) {
 			.map(unwrapHandler)
 			.filter(isFunctionNode),
 		owner,
-		method: method.toUpperCase(),
+		method: method === "del" ? "DELETE" : method.toUpperCase(),
 		path: routePath,
 		middleware: flattenMiddleware(args.slice(0, -1)),
 		handler: nameOf(args.at(-1)) ?? "?",
@@ -548,6 +706,7 @@ export function ignoredRules(file, line) {
 
 export function mapRoutes(root) {
 	loadSubpathImports(root)
+	sites = new Map()
 	const scans = listSourceFiles(root).map(scanFile)
 	const byFile = new Map(scans.map(s => [s.file, s]))
 	const isRouterFile = file => byFile.get(file)?.routes.length > 0 || byFile.get(file)?.mounts.length > 0
@@ -639,6 +798,16 @@ export function mapRoutes(root) {
 			if (route.path === null) route.path = evaluateString(scan.file, route.pathNode) ?? `<${nameOf(route.pathNode) ?? "path"}>`
 		for (const mount of scan.mounts)
 			if (mount.prefix === null) mount.prefix = evaluateString(scan.file, mount.prefixNode) ?? `<${nameOf(mount.prefixNode) ?? "prefix"}>`
+	}
+
+	// the allow-list of a global login, as path prefixes
+	for (const scan of scans) {
+		for (const use of scan.uses) {
+			if (!use.allow) continue
+			const found = lookup(scan.file, scan.aliases.get(use.allow) ?? use.allow)
+			const prefixes = found?.node?.type === "ArrayExpression" ? found.node.elements.map(e => evaluateString(found.file, e)).filter(Boolean) : []
+			if (prefixes.length) use.middleware = [`inlineAuth(except:${prefixes.join("|")})`]
+		}
 	}
 
 	// which router object an identifier imports: users → "routes/users.js#router", { learnerRouter } → "…#learnerRouter".
@@ -763,7 +932,8 @@ export function mapRoutes(root) {
 		if (isMemberNode(target) && target.object.type === "ThisExpression")
 			return scan.functions.has(target.property.name) ? { fn: scan.functions.get(target.property.name), file: scan.file } : null
 		if (isMemberNode(target) && target.object.type === "Identifier") {
-			const file = scan.requires.get(target.object.name) ?? scan.named.get(target.object.name)?.file
+			const object = scan.requires.has(target.object.name) ? target.object.name : (scan.wrapped.get(target.object.name) ?? target.object.name)
+			const file = scan.requires.get(object) ?? scan.named.get(object)?.file
 			// HistoryController.remove, with the controller defined in this file
 			if (!file) return scan.functions.has(target.property.name) ? { fn: scan.functions.get(target.property.name), file: scan.file } : null
 			const fn = byFile.get(file)?.functions.get(target.property.name)
@@ -792,6 +962,7 @@ export function mapRoutes(root) {
 
 	// n8n: @Post("/login", { skipAuth: true, ipRateLimit: true, middlewares: [...] }), the options maybe imported
 	function decorate(scan, route) {
+		siteFile = scan.file
 		const { kind, options } = route.decorated
 		route.decorated.done = true
 		const object = options?.type === "ObjectExpression" ? { get: key => options.properties.find(p => p.key?.name === key)?.value } : options ? evaluateObject(scan.file, options) : null
@@ -807,6 +978,59 @@ export function mapRoutes(root) {
 		route.path = joinPath(globalPrefix, route.path)
 		if (globalGuard && !open) route.middleware.unshift("globalAuthGuard")
 	}
+
+	// a middleware the names do not explain is judged by its body: requireFoo(...) in any file it was written
+	const behaviour = new Map()
+	// requireLogin judged in one file stands for auth.requireLogin and lib.requireLogin where the body is out of reach
+	const bareName = name => name.replace(/\(.*$/s, "").split(".").at(-1)
+	const learned = new Map()
+	function behaviourOf(name) {
+		if (behaviour.has(name)) return behaviour.get(name)
+		let result = { verdict: name === "<inline auth>" ? "auth" : name === "<inline role>" ? "role" : null, fields: new Set(), read: false }
+		for (const site of sites.get(name) ?? []) {
+			const scan = byFile.get(site.file)
+			// hasCapability("notes"): the factory's body holds the returned middleware too
+			const found = scan && resolveHandler(scan, isCallNode(site.node) ? site.node.callee : site.node)
+			if (!found?.fn?.body) continue
+			const signals = judgeBody(found.fn, found.file, resolveCallee)
+			// an optional login still names the caller when there is one
+			result = { verdict: result.verdict ?? verdictOf(signals), fields: signals.credential || verdictOf(signals) ? signals.fields : new Set(), read: true }
+			break
+		}
+		if (!result.read && !result.verdict && learned.get(bareName(name))) result = { ...learned.get(bareName(name)), read: false }
+		behaviour.set(name, result)
+		return result
+	}
+	// judge every name whose body can be read first, so the others can borrow the verdict
+	for (const name of sites.keys()) {
+		const result = behaviourOf(name)
+		if (!result.read || !result.verdict) continue
+		const bare = bareName(name)
+		// two different bodies under one name: trust neither
+		const prior = learned.get(bare)
+		learned.set(bare, prior === undefined || prior?.verdict === result.verdict ? { verdict: result.verdict, fields: result.fields } : null)
+	}
+	behaviour.clear()
+
+	// jwt, where jwt = koaJwt({ passthrough: true }) here or in the file it comes from
+	function optionalName(name) {
+		for (const site of sites.get(name) ?? []) {
+			if (site.node.type !== "Identifier") continue
+			const scan = byFile.get(site.file)
+			if (scan?.optional.has(site.node.name)) return true
+			const from = scan?.requires.get(site.node.name) ?? scan?.named.get(site.node.name)?.file
+			const exported = scan?.named.get(site.node.name)?.name
+			if (from && byFile.get(from)?.optional.has(scan.requires.has(site.node.name) ? "default" : exported)) return true
+		}
+		return false
+	}
+	const optionalNames = new Map()
+	const markOptional = list => list.map(m => {
+		if (!optionalNames.has(m)) optionalNames.set(m, optionalName(m))
+		return optionalNames.get(m) ? `${m}(optional)` : m
+	})
+
+	const guardDecorators = new Set(scans.flatMap(s => [...s.guardDecorators]))
 
 	const routes = []
 	for (const scan of scans) {
@@ -825,6 +1049,12 @@ export function mapRoutes(root) {
 				]
 				const fullPath = joinPath(joinPath(ctx.prefix, local.prefix), route.path)
 				middleware.unshift(...crossFileUses(scan.file, fullPath))
+				middleware.splice(0, middleware.length, ...markOptional(middleware))
+				// the global login's allow-list opens the routes it names
+				middleware.forEach((m, i) => {
+					const allow = m.match(/^inlineAuth\(except:(.*)\)$/)
+					if (allow) middleware[i] = allow[1].split("|").some(p => fullPath.startsWith(p)) ? "<inline>" : "inlineAuth"
+				})
 				const entry = {
 					method: route.method,
 					path: fullPath,
@@ -834,6 +1064,29 @@ export function mapRoutes(root) {
 					file: path.relative(root, scan.file),
 					line: route.line
 				}
+				const checks = new Map()
+				// @MaintenanceRoute(): the guard that reads its metadata decides; it is an operator's credential
+				for (const m of middleware) {
+					const bare = m.replace(/\(.*$/s, "")
+					if (guardDecorators.has(bare) && !PUBLIC_DECORATOR.test(bare)) {
+						checks.set(m, "role")
+						entry.auth = true
+						entry.role = true
+					}
+				}
+				const callerFields = new Set()
+				for (const m of middleware) {
+					const { verdict, fields } = behaviourOf(m)
+					fields.forEach(f => callerFields.add(f))
+					if (!verdict || NOT_ENFORCED.test(m)) continue
+					checks.set(m, verdict)
+					entry.auth = true
+					if (verdict === "role") entry.role = true
+				}
+				// req.member, res.locals.account: where this route's login left the caller
+				Object.defineProperty(entry, "callerFields", { value: callerFields })
+				// what each middleware was taken to be from its body, for routeguard learn
+				Object.defineProperty(entry, "checks", { value: checks })
 				// kept off JSON output: rules read the handler's AST
 				Object.defineProperty(entry, "fn", { value: handler?.fn?.body ? handler.fn : null })
 				Object.defineProperty(entry, "fnFile", { value: path.relative(root, handler?.file ?? scan.file) })

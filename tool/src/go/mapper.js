@@ -4,6 +4,8 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { classify, ignoredRules } from "../mapper.js"
+import { callerKeys } from "./flow.js"
+import { gatewayRpcs, listedRpcs } from "./grpc.js"
 import { initGo, listGoFiles, parseGo, walk, field, lineOf, stringValue, calleeName, calleeObject, args, paramsOf, resultsOf, baseType, qualType } from "./ast.js"
 
 const FRAMEWORKS = [
@@ -17,9 +19,9 @@ const FRAMEWORKS = [
 	["macaron", /(gopkg\.in\/macaron\.v1|github\.com\/go-macaron\/macaron)$/],
 	["net/http", /^net\/http$/]
 ]
-const CONSTRUCTOR = /^(gin\.(Default|New)|echo\.New\w*|fiber\.New|chi\.New\w*|mux\.NewRouter|http\.NewServeMux|httprouter\.New|web\.New\w*|flamego\.(New|Classic)|macaron\.(New|Classic))$/
+const CONSTRUCTOR = /^(gin\.(Default|New)|echo\.New\w*|fiber\.New|chi\.New\w*|mux\.NewRouter|http\.NewServeMux|httprouter\.New|web\.New\w*|flamego\.(New|Classic)|macaron\.(New|Classic)|routegroup\.(New|Mount|WithMux))$/
 // parameter types that carry a router into a function
-const ROUTER_TYPE = /^\*?(gin\.(Engine|RouterGroup|IRouter|IRoutes)|echo\.(Echo|Group)|fiber\.(App|Router|Group)|chi\.(Router|Mux)|mux\.Router|http\.ServeMux|httprouter\.Router|flamego\.(Flame|Router)|macaron\.(Macaron|Router)|router\.(Router|RouterGroup)(\[.*\])?)$/
+const ROUTER_TYPE = /^\*?(gin\.(Engine|RouterGroup|IRouter|IRoutes)|echo\.(Echo|Group)|fiber\.(App|Router|Group)|chi\.(Router|Mux)|mux\.Router|http\.ServeMux|httprouter\.Router|flamego\.(Flame|Router)|macaron\.(Macaron|Router)|router\.(Router|RouterGroup)(\[.*\])?|routegroup\.Bundle)$/
 const RETURNS_ROUTER = /gin\.Engine|RouterGroup|echo\.Echo|echo\.Group|fiber\.App|fiber\.Router|chi\.Mux|chi\.Router|mux\.Router|http\.ServeMux|httprouter\.Router|flamego\.Flame|macaron\.Macaron|http\.Handler\b/
 const VERB = { GET: "GET", POST: "POST", PUT: "PUT", PATCH: "PATCH", DELETE: "DELETE", HEAD: "HEAD", OPTIONS: "OPTIONS" }
 const ANY = /^(Any|All)$/
@@ -36,7 +38,7 @@ const NOT_ENFORCED = /optional|maybe|soft|limit|throttle|logger|logging|recover|
 const OPTIONAL = /optional|maybe|soft|skips GET/i
 const AUTH_NAME = /auth|jwt|token|login|logged|signed|sign_?in|protect|guard|bearer|api_?key|oauth|oidc|keycloak|require_?user|current_?user|basic_?auth|key_?auth|session/i
 // reqRepoWriter, mustBeOrgMember, ensureTeamAccess: a check on the caller's rights to something
-const ROLE_NAME = /admin|role|permission|rbac|acl|casbin|privilege|scope|owner|staff|superuser|can[A-Z]|is_?(admin|staff|owner)|require_?(admin|role|permission|owner|staff)|^(req|require|must|ensure|check)_?\w*(writer|reader|member|membership|access|collaborator|maintainer|manager|team|ownership)|^(req|require|must|ensure|check)_?(read|write|pull|push|edit|view|manage)\b|^Must(Pull|Push|Read|Write|Edit|View|Manage)|local_?only|internal_?only|APILocal|localhost_?only|auth_?internal|internal_?(auth|token)|service_?token/i
+const ROLE_NAME = /admin|role|permission|rbac|acl|casbin|privilege|scope|owner|staff|super_?user|can[A-Z]|is_?(admin|staff|owner)|require_?(admin|role|permission|owner|staff)|^(req|require|must|ensure|check)_?\w*(writer|reader|member|membership|access|collaborator|maintainer|manager|team|ownership)|^(req|require|must|ensure|check)_?(read|write|pull|push|edit|view|manage)\b|^Must(Pull|Push|Read|Write|Edit|View|Manage)|local_?only|internal_?only|APILocal|localhost_?only|auth_?internal|internal_?(auth|token)|service_?token/i
 // what a middleware's own code shows when its name says nothing
 const AUTH_BODY = /Authorization|Bearer|BasicAuth\(|DecodeBasic\(|ConstantTimeCompare\(|ParseWithClaims|jwt\.Parse|StatusUnauthorized|ErrUnauthorized|\b401\b|Cookie\(/
 const ROLE_BODY = /StatusForbidden|ErrForbidden|\b403\b|IsAdmin|\.Role\b|Permission/
@@ -48,7 +50,9 @@ export function classifyGo(names) {
 	const lasts = enforced.map(n => n.replace(/\(.*$/, "").split(".").at(-1))
 	const { auth, role } = classify(enforced)
 	const roleGo = role || [...enforced, ...lasts].some(n => ROLE_NAME.test(n))
-	return { auth: auth || roleGo || [...enforced, ...lasts].some(n => AUTH_NAME.test(n)), role: roleGo }
+	// logInfoWithBody is logging: "logIn" only counts as a login when no lowercase letter follows
+	const named = n => AUTH_NAME.test(n.replace(/[Ll]og_?[Ii]n(?=[a-z])/g, "log"))
+	return { auth: auth || roleGo || [...enforced, ...lasts].some(named), role: roleGo }
 }
 
 const exprName = node => {
@@ -72,8 +76,20 @@ function modulesOf(files, root) {
 	return mods.sort((a, b) => b.name.length - a.name.length)
 }
 
+// c.Set("member", m), c.Locals("account", a), context.WithValue(ctx, memberKey, m): where a login leaves the caller
+// w.Header().Set("X-Frame-Options", …) and c.Set("repo", repo) are not the caller: the value has to be
+const STORES = /(?<!Header\(\))\.(?:Set|Locals|SetUserValue)\(\s*("[^"\-]+"|[\w.]+)\s*,\s*([^\n]+)|WithValue\([^,]+,\s*("[^"\-]+"|[\w.]+)\s*,\s*([^\n]+)/g
+const CALLER_VALUE = /claims|token|jwt|session|user|account|member|principal|identity|subject|doer|actor/i
+function learnKeys(text) {
+	for (const m of text.matchAll(STORES)) {
+		const key = (m[1] ?? m[3]).replace(/"/g, "")
+		if (CALLER_VALUE.test(m[2] ?? m[4] ?? "")) callerKeys.add(key)
+	}
+}
+
 export async function mapGoRoutes(root) {
 	await initGo()
+	callerKeys.clear()
 	const files = listGoFiles(root)
 	const routes = []
 	Object.defineProperty(routes, "frameworks", { value: {} })
@@ -271,17 +287,27 @@ export async function mapGoRoutes(root) {
 
 	// the setting every call of a function sits behind, if there is one
 	const callerGuards = new Map()
-	function guardOfCallers(name) {
-		if (!name) return null
+	// every call in the module by the name it calls, read once
+	let callIndex = null
+	function callsTo(name) {
+		if (!callIndex) {
+			callIndex = new Map()
+			for (const { tree } of fileInfo.values())
+				walk(tree.rootNode, n => {
+					if (n.type !== "call_expression") return
+					const c = calleeName(n)
+					if (!callIndex.has(c)) callIndex.set(c, [])
+					callIndex.get(c).push(n)
+				})
+		}
+		return callIndex.get(name) ?? []
+	}
+	// and so on up, three calls deep: initMetricsRouter() ← startMetricsServer() ← if *cfg.MetricsSettings.Enable
+	function guardOfCallers(name, depth = 0) {
+		if (!name || depth > 3) return null
 		if (callerGuards.has(name)) return callerGuards.get(name)
 		callerGuards.set(name, null)
-		const guards = []
-		for (const { tree } of fileInfo.values()) {
-			if (!tree.rootNode.text.includes(name + "(")) continue
-			walk(tree.rootNode, n => {
-				if (n.type === "call_expression" && calleeName(n) === name) guards.push(settingGuard(n))
-			})
-		}
+		const guards = callsTo(name).map(n => settingGuard(n, caller => guardOfCallers(caller, depth + 1)))
 		const result = guards.length && guards.every(Boolean) ? guards[0] : null
 		callerGuards.set(name, result)
 		return result
@@ -319,6 +345,8 @@ export async function mapGoRoutes(root) {
 		const parent = object ? routerOf(object, local, info, file, depth) : null
 		const a = args(expr)
 		if (parent) {
+			// go-pkgz/routegroup: rapi := router.Mount("/api/v1"), rapi.Group(): a sub-bundle, with or without a prefix
+			if ((name === "Mount" && a.length === 1) || (name === "Group" && a.length === 0)) return makeRouter(parent, name === "Mount" ? (stringValue(a[0], ctx.consts) ?? `<${exprName(a[0])}>`) : "")
 			if (name === "Group" && a[0] && a[0].type !== "func_literal") {
 				const child = makeRouter(parent, stringValue(a[0], ctx.consts) ?? `<${exprName(a[0])}>`)
 				child.mw.push(...a.slice(1).map(m => middlewareName(m, local, info)))
@@ -493,18 +521,39 @@ export async function mapGoRoutes(root) {
 	// the name a middleware goes by, plus what its body shows when the name is silent
 	function middlewareName(expr, local, info) {
 		let name = exprName(expr)
-		if (expr?.type === "func_literal") return bodyHint(expr.text) ?? "inline"
+		if (expr?.type === "func_literal") {
+			// func(ctx) { if !HasValidArchiveSignature(ctx) { reqPackageAccess(perm.AccessModeRead)(ctx) } }
+			const called = []
+			walk(expr, n => {
+				if (n.type === "call_expression") called.push(calleeName(n))
+			})
+			const byCalls = classifyGo(called.filter(Boolean))
+			const hint = bodyHint(expr.text) ?? (byCalls.role ? "checksRole" : byCalls.auth ? "checksAuth" : null)
+			if (hint) learnKeys(expr.text)
+			return hint ?? "inline"
+		}
 		// AuthMiddleware(false): the flag usually means "do not require a login"
 		if (expr?.type === "call_expression" && args(expr).length === 1 && args(expr)[0].type === "false") name += "(optional)"
 		// JWTWithConfig({Skipper: ... GET ...}): reads are let through
 		if (expr?.type === "call_expression" && /Skipper/.test(expr.text) && /MethodGet|"GET"/.test(expr.text)) name += "(skips GET)"
 		const { auth } = classifyGo([name])
-		if (auth || OPTIONAL.test(name)) return name
 		const target = expr ? resolveCall(expr.type === "call_expression" ? expr : { fake: expr }, local, info)[0] : null
-		const hint = target ? bodyHint(target.node.text) : null
+		const hint = target && !auth && !OPTIONAL.test(name) ? bodyHint(target.node.text) : null
+		if (target && (auth || hint || OPTIONAL.test(name))) learnKeys(target.node.text)
 		return hint ? `${name} (${hint})` : name
 	}
-	const bodyHint = text => (ROLE_BODY.test(text) && AUTH_BODY.test(text) ? "checksRole" : AUTH_BODY.test(text) ? "checksAuth" : null)
+	// a body that refuses: a credential read and a 401 is a login; a 403 on a role or permission test is a role.
+	// corsMiddleware lists "Authorization" among allowed headers, matchSiteID refuses another site: neither counts
+	const REFUSES_401 = /StatusUnauthorized|ErrUnauthorized|\b401\b|Unauthenticated|ErrNotAuthenticated/
+	const ROLE_WORDS = /IsAdmin|\.Role\b|Permission|Admin\b|Privilege|Scope/
+	const bodyHint = text => {
+		const refuses = REFUSES_401.test(text) || /StatusForbidden|ErrForbidden|\b403\b/.test(text)
+		// AUTH_BODY without the status codes: Authorization, Bearer, BasicAuth(), jwt.Parse, Cookie()
+		if (!refuses || !/Authorization"?\)|Header\.Get\("Authorization|Bearer |BasicAuth\(|DecodeBasic\(|ConstantTimeCompare\(|ParseWithClaims|jwt\.Parse|Cookie\(|Session/.test(text)) return null
+		// r.BasicAuth() then 403: a login that answers 403; a 403 alone, with no credential read, is no login
+		// basic auth or a constant-time compare against a configured secret: an operator's credential
+		return (ROLE_BODY.test(text) && ROLE_WORDS.test(text)) || /BasicAuth\(|ConstantTimeCompare\(/.test(text) ? "checksRole" : "checksAuth"
+	}
 
 	// h.GetOrder, handlers.GetOrder(db), mw(h), http.HandlerFunc(h): the function that handles the request
 	function unwrapHandler(expr, local, info, wrappers = []) {
@@ -717,6 +766,32 @@ export async function mapGoRoutes(root) {
 			}
 		}
 	}
+	// grpc-gateway: each rpc with an HTTP binding is a route, handled by the Go method of the same name
+	const rpcs = gatewayRpcs(root)
+	if (rpcs.length) {
+		const { open, admin } = listedRpcs(files)
+		// an interceptor that signs callers in: grpc.ChainUnaryInterceptor(…, NewGRPCAuthInterceptor(…).AuthenticationInterceptor)
+		const guarded = files.some(f => /((Chain)?UnaryInterceptor|connect\.WithInterceptors)\([\s\S]{0,800}?Auth/.test(readFileSync(f, "utf8")))
+		for (const rpc of rpcs) {
+			// the server's own method, not the generated client or the Unimplemented stub in *.pb.go
+			const impl = (methods.get(rpc.rpc) ?? []).find(m => !/\.pb(\.gw)?\.go$/.test(m.file) && !/Client$|^Unimplemented/.test(m.recv) && (paramsOf(m.node)[1]?.type ?? "").endsWith(rpc.request))
+			if (!impl || routes.some(r => r.method === rpc.method && r.path === rpc.path)) continue
+			const request = paramsOf(impl.node)[1]?.name
+			const fn = { node: impl.node, file: impl.file }
+			const middleware = [...(guarded && !open.has(rpc.full) ? ["grpcAuthInterceptor"] : []), ...(admin.has(rpc.full) ? ["adminOnlyMethod"] : []), ...handlerChecks(fn)]
+			const { auth, role } = classifyGo(middleware)
+			const route = { method: rpc.method, path: rpc.path, middleware, auth, role, handler: rpc.rpc, file: path.relative(root, impl.file), line: lineOf(impl.node), framework: "grpc-gateway", anchored: true, lang: "go" }
+			Object.defineProperties(route, {
+				go: { value: { fn, ctx, grpcRequest: request } },
+				root: { value: root },
+				rootFile: { value: moduleOf(impl.file) },
+				conditional: { value: null },
+				ignored: { value: ignoredRules(impl.file, lineOf(impl.node)) },
+				guards: { value: [] }
+			})
+			routes.push(route)
+		}
+	}
 	Object.defineProperty(routes, "goContext", { value: ctx })
 	return routes
 }
@@ -757,6 +832,12 @@ function settingGuard(call, callers) {
 		if (n.type === "if_statement") {
 			const condition = field(n, "condition")?.text ?? ""
 			if (SETTING.test(condition)) return condition.slice(0, 60)
+		}
+		// if !*cfg.MetricsSettings.Enable { return nil } earlier in the same block
+		for (let prev = n.previousNamedSibling; prev; prev = prev.previousNamedSibling) {
+			if (prev.type !== "if_statement") continue
+			const condition = field(prev, "condition")?.text ?? ""
+			if (/^!/.test(condition) && SETTING.test(condition) && /\breturn\b/.test(field(prev, "consequence")?.text ?? "")) return condition.slice(1, 61)
 		}
 		// if setting.EnablePprof { go servePprof() }: the whole function is behind the setting
 		if (/^(function_declaration|method_declaration)$/.test(n.type)) return callers?.(field(n, "name")?.text) ?? null

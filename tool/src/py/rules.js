@@ -13,7 +13,8 @@ const BODY = /request\.(json|get_json\(\)|form|data|values|POST|body)|json\.load
 const OBJECT_PERMISSION = /Owner|Object|Author|Creator|Self|IsAdmin|ModelPermissions|DjangoObject|Staff|Superuser/i
 const URL_CHECK = /allow|whitelist|safe_?url|is_?safe|validate_?url|is_?allowed|trusted|permitted|check_?url|valid_?host/i
 const FIXED_HOST = /^https?:\/\/[^/{}%]+\//i
-const CLIENT = /^(requests|httpx|session|client|http|urllib\.request|urllib3|aiohttp|s|sess)$|session|client|http/i
+// browsersteps_sessions.get(id) is a dict, not an HTTP session
+const CLIENT = /^(requests|httpx|session|client|http|urllib\.request|urllib3|aiohttp|s|sess)$|(session|client|http)$/i
 
 const where = (route, file, line) => `${path.relative(route.root, file)}:${line}`
 const hasRole = route => route.role
@@ -26,14 +27,19 @@ export function bolaPy(route) {
 	if (!route.auth && (route.method === "GET" || route.method === "HEAD")) return null
 	const params = route.path.match(/\{(\w+)\}/g)?.map(p => p.slice(1, -1)) ?? []
 	if (params.length && params.every(p => SECRET_PARAM.test(p))) return null
+	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)|\.(png|jpe?g|gif|svg|ico|webp)(\/|$)/i.test(route.path)) return null
 	// /badge/{badge_key}/{signature}: an unguessable key or signature in a public link is its credential
 	if (!route.auth && params.some(p => /(^|_)(key|signature|hmac|secret|nonce|token)$/i.test(p))) return null
 	if (!params.some(p => RECORD_PARAM.test(p)) && !bodyIds.length) return null
-	if (/\/(hooks?|webhooks?|callbacks?|ping)\//i.test(route.path) && !route.auth) return null
+	// SAML ACS, SSO and OAuth callbacks prove the sender by a signed assertion or a state value, not a session
+	if (/\/(hooks?|webhooks?|callbacks?|ping|acs|sso)(\/|$)/i.test(route.path) && !route.auth) return null
 	// password recovery, e-mail verification, invites: public flows by design; the rate-limit check covers them
 	if (!route.auth && /password|recover|reset|forgot|verif|confirm|activat|unsubscribe|invit|magic|signup|register/i.test(route.path)) return null
-	if (route.middleware.some(m => OBJECT_PERMISSION.test(m) && !/^IsAuthenticated/.test(m))) return null
 	const { fn, cls, action } = route.py
+	// object permissions run in get_object(); Plan.objects.get(pk=pk) in an action walks past them
+	const bypassesObjectCheck = fn?.node && !/get_object\(/.test(fn.node.text) && /\.objects\.get\(|get_object_or_404\(\s*[A-Z]\w*\s*,/.test(fn.node.text)
+	if (route.middleware.some(m => OBJECT_PERMISSION.test(m) && !/^IsAuthenticated/.test(m)) && !bypassesObjectCheck) return null
 	const write = ["PUT", "PATCH", "DELETE"].includes(route.method)
 	const finding = (at, message) => ({
 		rule: "BOLA",
@@ -91,6 +97,8 @@ function drfScoped(route) {
 	if (/request\.user|current_user|self\.request\.user|\.user\b/.test(text)) return true
 	if (/check_object_permissions|PermissionDenied|has_perm/.test(text)) return true
 	if (querysetScoped(cls, ctx)) return true
+	// super().get_queryset() into a library base (oauth2_provider filters by user): we cannot see it
+	if (/super\(\)\.get_queryset\(/.test(getQs?.node.text ?? "")) return null
 	if (!ctx.classAttr(cls, "queryset") && !getQs) return null
 	return false
 }
@@ -198,7 +206,12 @@ export function dataExposurePy(route) {
 				const key = pyString(field(n, "key"))
 				const value = field(n, "value")
 				// "password": user.password, not "secret": book.secret_content
-				if (key && SECRET_FIELD.test(key) && value?.type === "attribute" && SECRET_FIELD.test(field(value, "attribute").text)) hits.push({ file, line: lineOf(n), what: `"${key}": ${value.text}` })
+				// /order/{order}/{secret}: the caller already holds the secret the page shows back
+				const inUrl = new RegExp(`[{<](\\w+:)?${field(value ?? n, "attribute")?.text ?? "\\0"}[}>]`).test(route.path)
+				// get_email_context(order=…, secret=…): mailed to the record's own address, not sent back
+				let mailed = false
+				for (let p = n.parent, i = 0; p && i < 8; p = p.parent, i++) if ((p.type === "call" && /mail|email|notif/i.test(callName(p))) || (p.type === "function_definition" && /mail|email|notif/i.test(field(p, "name")?.text ?? ""))) mailed = true
+				if (key && SECRET_FIELD.test(key) && value?.type === "attribute" && SECRET_FIELD.test(field(value, "attribute").text) && !inUrl && !mailed) hits.push({ file, line: lineOf(n), what: `"${key}": ${value.text}` })
 			}
 			if (n.type === "call" && /^(model_to_dict|vars)$/.test(callName(n)) && /return|jsonify|Response|JsonResponse/.test(n.parent?.parent?.text?.slice(0, 40) ?? "")) hits.push({ file, line: lineOf(n), what: `${callName(n)}(…) of a whole record`, weak: true })
 			if (n.type === "call" && depth < 2) {
@@ -309,7 +322,23 @@ export function ssrfPy(route) {
 	}
 }
 
-export const PY_RULES = [bolaPy, bflaPy, massAssignmentPy, dataExposurePy, ssrfPy]
+// API5: class GymConfigUpdateView(WgerFormMixin, UpdateView): permission_required = "config.change_gymconfig",
+// with nothing in its classes that reads it
+export function unenforcedPermissionPy(route) {
+	if (!route.middleware.includes("unenforced_permission_attr") || route.role) return null
+	const write = !["GET", "HEAD"].includes(route.method)
+	return {
+		rule: "BFLA",
+		owasp: "API5:2023 Broken Function Level Authorization",
+		severity: write || route.method === "ALL" ? "HIGH" : "MEDIUM",
+		route: `${route.method} ${route.path}`,
+		where: `${route.file}:${route.line}`,
+		message: `The view sets permission_required, but none of its classes enforces it (no PermissionRequiredMixin), so ${route.auth ? "any signed-in user" : "anyone"} reaches it.`,
+		fix: "Add PermissionRequiredMixin (or the project's own permission mixin) to the view's bases."
+	}
+}
+
+export const PY_RULES = [bolaPy, bflaPy, massAssignmentPy, dataExposurePy, ssrfPy, unenforcedPermissionPy]
 
 const randomIds = route => {
 	const params = (route.path.match(/[:{<](?:\w+:)?(\w+)/g) ?? []).map(p => p.replace(/^[:{<](\w+:)?/, ""))

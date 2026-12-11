@@ -1,5 +1,6 @@
 // App-wide checks for Python code: CORS, debug mode, secrets and JWT, error leaks, security headers
 // and third-party APIs
+import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { walk, field, lineOf, pyString, callName, callObject, posArgs, kwarg, items } from "./ast.js"
 
@@ -26,7 +27,33 @@ export function pyAppRules(routes) {
 	let djangoCredentials = false
 	const ofApp = new Set(routes.map(r => path.join(root, r.file)))
 	// settings for tests, local development and project templates are not what runs in production
-	const devFile = file => /(^|[\/_.-])(dev|development|local|test|tests|testing|ci|e2e|example|sample|template|project_template)([\/_.-]|$)/i.test(path.relative(root, file))
+	const devFile = file => /(^|[\/_.-])(dev|development|local|test|tests|testing|testutils|ci|e2e|example|sample|template|project_template)([\/_.-]|$)/i.test(path.relative(root, file))
+	// app.run(debug=True) under if __name__ == "__main__" or in a main() runs only when the file is started
+	// directly; that is production only when a Dockerfile, Procfile or compose file starts it that way
+	const directOnly = node => {
+		for (let n = node.parent; n; n = n.parent) {
+			if (n.type === "if_statement" && /__name__/.test(field(n, "condition")?.text ?? "")) return true
+			if (n.type === "function_definition" && /^(main|run|serve|run_server|start)$/.test(field(n, "name")?.text ?? "")) return true
+		}
+		return false
+	}
+	const startedDirectly = file => {
+		const base = path.basename(file)
+		const launchers = []
+		const visit = dir => {
+			for (const entry of readdirSync(dir, { withFileTypes: true })) {
+				if (["node_modules", ".git", "venv", ".venv"].includes(entry.name)) continue
+				const full = path.join(dir, entry.name)
+				if (entry.isDirectory() && full.split(path.sep).length - root.split(path.sep).length < 3) visit(full)
+				else if (/^(Dockerfile[\w.-]*|Procfile|docker-compose[\w.-]*\.ya?ml|compose[\w.-]*\.ya?ml)$/.test(entry.name)) launchers.push(readFileSync(full, "utf8"))
+			}
+		}
+		try {
+			visit(root)
+		} catch {}
+		// python app.py, CMD ["python", "app.py"], ENTRYPOINT ["python"] with CMD ["app.py"]
+		return launchers.some(t => /\bpython[\d.]*\b/.test(t) && new RegExp(`["'\\s/]${base.replace(".", "\\.")}["'\\s]`).test(`${t}\n`))
+	}
 	const devClass = node => {
 		for (let n = node.parent; n; n = n.parent) if (n.type === "class_definition") return /Test|Dev|Local|Debug|Example/.test(field(n, "name").text)
 		return false
@@ -89,8 +116,12 @@ export function pyAppRules(routes) {
 					out.push(finding("CORS", "API8:2023 Security Misconfiguration", credentials ? "HIGH" : "LOW", at(file, n), credentials ? "CORSMiddleware accepts any origin with credentials, so any website can make signed-in requests and read the answers." : "CORSMiddleware answers every origin. Fine for a public, token-only API.", "List the origins that may call the API."))
 			}
 			// app.run(debug=True): the Werkzeug debugger runs code for whoever reaches it
-			if (name === "run" && isTrue(kwarg(n, "debug")) && /app|application/i.test(callObject(n)?.text ?? ""))
-				out.push(finding("ERROR_LEAK", "API8:2023 Security Misconfiguration", "HIGH", at(file, n), "app.run(debug=True): the interactive debugger lets anyone who triggers an error run code on the server.", "Never run with debug=True outside a developer's machine; read it from the environment."))
+			if (name === "run" && isTrue(kwarg(n, "debug")) && /app|application/i.test(callObject(n)?.text ?? "")) {
+				// host="127.0.0.1": only this machine can reach the debugger
+				const loopback = /^["'](127\.0\.0\.1|localhost)["']$/.test(kwarg(n, "host")?.text ?? "")
+				const local = ((directOnly(n) || devFile(file)) && !startedDirectly(file)) || loopback
+				out.push(finding("ERROR_LEAK", "API8:2023 Security Misconfiguration", local ? "LOW" : "HIGH", at(file, n), `app.run(debug=True): the interactive debugger lets anyone who triggers an error run code on the server.${local ? " It runs only when this file is started directly, and nothing in the repository starts it that way." : ""}`, "Never run with debug=True outside a developer's machine; read it from the environment."))
+			}
 			if (/^(FastAPI|Starlette)$/.test(name) && isTrue(kwarg(n, "debug")))
 				out.push(finding("ERROR_LEAK", "API8:2023 Security Misconfiguration", "MEDIUM", at(file, n), `${name}(debug=True) sends tracebacks to the client.`, "Turn debug off outside development."))
 			// JWT
@@ -98,6 +129,7 @@ export function pyAppRules(routes) {
 				const options = kwarg(n, "options")?.text ?? ""
 				// is_jwt_formatted(): a result nobody reads decides nothing
 				if (n.parent?.type === "expression_statement") return
+				if ((/verify_signature['"]\s*:\s*False/.test(options) || kwarg(n, "verify")?.type === "false") && metadataOnly(n)) return
 				if (/verify_signature['"]\s*:\s*False/.test(options) || kwarg(n, "verify")?.type === "false")
 					out.push(finding("JWT", "API2:2023 Broken Authentication", "HIGH", at(file, n), "jwt.decode() does not check the signature, so anyone can forge a token.", "Verify the signature: pass the key and algorithms=[...]."))
 				else if (/["']none["']/i.test(kwarg(n, "algorithms")?.text ?? ""))
@@ -181,4 +213,16 @@ function consumption(file, rootNode, at) {
 		return false
 	})
 	return out
+}
+
+// claims = jwt.decode(token, options={"verify_signature": False}) read only for exp or iss: a hint before the real check, not a login
+function metadataOnly(call) {
+	const assign = call.parent?.type === "assignment" ? call.parent : null
+	const name = assign?.childForFieldName("left")?.type === "identifier" ? assign.childForFieldName("left").text : null
+	let fn = call.parent
+	while (fn && fn.type !== "function_definition") fn = fn.parent
+	if (!name || !fn) return false
+	const uses = fn.text.match(new RegExp(`\\b${name}\\b`, "g"))?.length ?? 0
+	const reads = [...fn.text.matchAll(new RegExp(`\\b${name}(?:\\.get\\(|\\[)\\s*["'](\\w+)["']`, "g"))].map(m => m[1])
+	return reads.length > 0 && uses === reads.length + 1 && reads.every(k => /^(exp|iss|iat|nbf|kid|alg|aud|tid)$/.test(k))
 }

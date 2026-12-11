@@ -145,27 +145,56 @@ async function devRoutes({ routes, findings, fill, send }) {
 }
 
 // API4 (opt-in): about 20 wrong logins for an account that does not exist, so no real account locks
-async function rateLimits({ routes, findings, fill, send, probes }) {
+async function rateLimits({ routes, findings, fill, send, probes, headers }) {
 	const attempts = probes.attempts ?? 20
 	const flagged = new Set(findings.filter(f => f.rule === "RATE_LIMIT").map(f => f.route))
 	// sign-up routes would create real accounts, so they are left out
-	const targets = routes.filter(r => flagged.has(`${r.method} ${r.path}`) && !/register|sign-?up|join|create/i.test(r.path)).slice(0, 5)
+	const targets = routes.filter(r => flagged.has(`${r.method} ${r.path}`) && !/register|sign-?up|join|create/i.test(r.path)).slice(0, 8)
 	const out = []
 	for (const route of targets) {
 		const { path, missing } = fill(route)
 		if (missing.length) continue
 		let limited = null
 		let last = null
+		let redirected = 0
+		// "$form": true in the config's body, or a web page, starts with a form; an /api route with JSON;
+		// a 415 (wrong content type) switches to the other once
+		let form = null
+		let switched = false
 		for (let i = 0; i < attempts && !limited; i++) {
-			const body = { email: "routeguard-probe@invalid.test", username: "routeguard-probe", password: `not-the-password-${i}`, otp: "000000", code: "000000" }
-			const response = await send("POST", path, {}, body)
+			// the common field names, or the config's own body for this route with a wrong password in it
+			const { $form, ...given } = probes.bodies?.[`POST ${route.path}`] ?? {}
+			const hasGiven = Object.keys(given).length > 0
+			const body = hasGiven
+				? { ...given, ...Object.fromEntries(Object.keys(given).filter(k => /pass|pwd|code|otp|token|^current/i.test(k)).map(k => [k, `not-the-password-${i}`])) }
+				: { email: "routeguard-probe@invalid.test", username: "routeguard-probe", alias: "routeguard-probe", login: "routeguard-probe", password: `not-the-password-${i}`, pass: `not-the-password-${i}`, otp: "000000", code: "000000" }
+			// /auth/login on a web page reads a form, /api/auth/login reads JSON
+			form ??= $form ?? !/(^|\/)api(\/|$)|\.json$/i.test(path)
+			// logins, codes and resets are guessed by anyone; changing a password is guessed by someone signed in,
+			// so the owner sends those attempts, whatever the static map saw in front of the route
+			const anonymous = /log_?in|sign_?in|otp|2fa|mfa|totp|verify|forgot|reset|token|auth$/i.test(path)
+			const as = !anonymous && headers?.owner ? headers.owner("POST", path) : {}
+			const response = await send("POST", path, as, form ? new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)])) : body)
 			last = response.status
+			if (response.status === 415 && !switched) {
+				form = !form
+				switched = true
+				i--
+				continue
+			}
+			if (response.redirectedTo) redirected++
 			if (response.status === 429 || response.status === 423 || response.headers["retry-after"]) limited = { i: i + 1, status: response.status }
 		}
 		out.push(limited
 			? result("RATE_LIMIT", `POST ${route.path}`, "PROTECTED", `limited after ${limited.i} attempts (${limited.status})`, "RATE_LIMIT")
 			: [0, 404, 405].includes(last) || last >= 500
 				? result("RATE_LIMIT", `POST ${route.path}`, "INCONCLUSIVE", `the route answered ${last || "nothing"}, so the attempts never reached a check`, "RATE_LIMIT")
+				// a web form answering every attempt with a redirect back to its page shows a limit, if any, only in a flash message
+				: redirected === attempts
+				? result("RATE_LIMIT", `POST ${route.path}`, "INCONCLUSIVE", "every attempt was redirected back to the login page, which would hide a limit; try it in a browser", "RATE_LIMIT")
+				// 400 or 422: the body was refused as malformed before any password was compared
+				: [400, 415, 422].includes(last)
+				? result("RATE_LIMIT", `POST ${route.path}`, "INCONCLUSIVE", `each attempt was refused as malformed (${last}); give this route a body in the config's "bodies"`, "RATE_LIMIT")
 				: result("RATE_LIMIT", `POST ${route.path}`, "CONFIRMED", `${attempts} wrong attempts in a row and none was limited (each answered ${last})`, "RATE_LIMIT"))
 	}
 	return out

@@ -7,3 +7,5 @@ export default client => ({
 		return await client.post("/admin/auth-provider/", values)
 	}
 })
+
+export const testLoginMethod = body => client.post("/loginmethod/test", body)

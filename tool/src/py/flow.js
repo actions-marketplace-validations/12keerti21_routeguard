@@ -10,7 +10,9 @@ const DB_RECEIVER = /(^|\.)(query|objects|session|db|cursor|conn|connection|coll
 export const DB_FN = /^(get_object_or_404|get_list_or_404)$/
 const RECORD_SERVICE = /^(get|find|fetch|load|read|update|edit|patch|delete|remove|destroy|archive|lookup|retrieve)_\w+/
 // the caller: request.user, current_user, g.user, get_jwt_identity(), a dependency that returns the user
-const IDENTITY_ATTR = /^(request\.user|self\.request\.user|current_user|g\.user|g\.current_user|info\.context\.user|flask_login\.current_user|self\.user|self\.current_user|self\.current_org|current_org|g\.org|request\.org|self\.request\.org|request\.tenant)$/
+// g.member, request.state.account: set by this app's own login, filled by the mapper
+export const callerAttrs = new Set()
+const IDENTITY_ATTR = /^(request\.user|self\.request\.user|current_user|g\.(user|current_user|project|team|workspace|tenant|account)|info\.context\.user|flask_login\.current_user|self\.user|self\.current_user|self\.current_org|current_org|g\.org|request\.org|self\.request\.org|request\.tenant|request\.project|self\.request\.project)$/
 const IDENTITY_FN = /current_?user|get_?jwt_?identity|get_?jwt|get_?current|token_?validator|decode_?(auth_?)?token|verify_?(auth_?)?token|get_?user_?from|auth_?user|logged_?in_?user|request_?user|get_?identity|authenticated_?user/i
 const IDENTITY_KEY = /user|uid|sub|account|identity|owner|member/i
 const CHECK_FN = /can_|check_object_permissions|has_object_permission|has_perm|authori[sz]|ensure_|verify_|assert_|require_|permit|allowed|owns|belongs|is_owner|is_member|has_access|check_access|check_permission/i
@@ -99,7 +101,7 @@ export function tracePy(route, requestIds = []) {
 		const state = { id: new Set(taint.id), record: new Set(taint.record), caller: new Set(taint.caller) }
 
 		const isIdentity = n => {
-			if ((n.type === "attribute" || n.type === "identifier") && IDENTITY_ATTR.test(n.text)) return true
+			if ((n.type === "attribute" || n.type === "identifier") && (IDENTITY_ATTR.test(n.text) || callerAttrs.has(n.text))) return true
 			if (n.type === "call" && IDENTITY_FN.test(callName(n))) return true
 			// session["user_id"], g.get("user")
 			if (n.type === "subscript" && /^session$|^g$/.test(n.namedChildren[0]?.text ?? "") && IDENTITY_KEY.test(pyString(n.namedChildren[1]) ?? "")) return true
@@ -153,8 +155,12 @@ export function tracePy(route, requestIds = []) {
 			}
 			if (n.type !== "call") return
 			const name = callName(n)
-			const top = chainTop(n)
-			if (top !== n && n.parent?.type === "attribute") {
+			let top = chainTop(n)
+			const dbCall = c => DB_METHOD.test(callName(c)) && DB_RECEIVER.test(field(c, "function")?.text ?? "")
+			// Plan.objects.get(pk=pk).get_nutritional_values(): the query sits inside the chain, judge it there
+			const QUERYSET_API = /^(select_related|prefetch_related|order_by|values|values_list|only|defer|annotate|distinct|filter|exclude|all|first|last|count|exists|using|select_for_update|iterator|aggregate)$/
+			if (top !== n && dbCall(n) && !dbCall(top) && !QUERYSET_API.test(callName(top))) top = n
+			else if (top !== n && n.parent?.type === "attribute") {
 				// judged once, at the top of its chain
 				return
 			}
@@ -165,6 +171,8 @@ export function tracePy(route, requestIds = []) {
 			if (CHECK_FN.test(topName) && (hasId || hasRecord) && hasCaller) result.guarded = true
 			// require_admin_or_owner(alert.user_id): the check reads the caller itself
 			if (CHECK_FN.test(topName) && (hasId || hasRecord) && /owner|access|perm|admin|member/i.test(topName)) result.guarded = true
+			// default_token_generator.check_token(user, token): the record is opened only with its own secret
+			if (/^(check_token|verify_token|compare_digest|check_password)$/.test(topName) && hasRecord) result.guarded = true
 			if (/check_object_permissions|has_object_permission/.test(topName)) result.guarded = true
 			// if not ProjectMember.objects.filter(member=request.user, project_id=pk).exists(): a membership check
 			if (topName === "exists" && hasId && hasCaller) result.guarded = true
@@ -237,6 +245,9 @@ export function tracePy(route, requestIds = []) {
 	const ids = ps.filter(p => params.includes(p.name)).map(p => p.name)
 	// def put(self, request, order_id=None, user=None): a decorator such as @jwt_auth_required hands the caller in
 	const callers = ps.filter(p => !params.includes(p.name) && (/^(user|current_user|request_user|auth_user|authed_user|me|account|principal)$/.test(p.name) || (/user|account|principal|identity/i.test(p.name) && /Depends|Security|User|Account/.test(p.type + (p.default?.text ?? ""))))).map(p => p.name)
+	// def put(self, project, bill_id) under /{project_id}/…: the auth decorator swapped project_id for the project it signed in to
+	if (route.auth && params.some(p => !ps.some(x => x.name === p)))
+		callers.push(...ps.filter(p => !params.includes(p.name) && !/^(self|cls|request|req)$/.test(p.name) && !p.default && !p.type && !p.splat).map(p => p.name))
 	const owner = classOf(fn.node)
 	const result = analyse(fn.node, fn.file, { id: new Set(ids), record: new Set(), caller: new Set(callers) }, 0, [], owner)
 	if (result.guarded) return { scoped: true }

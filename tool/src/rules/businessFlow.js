@@ -33,6 +33,9 @@ export function businessFlow(route) {
 	const moneyTransfer = segments.some(s => /^transfers?$/i.test(s)) && segments.some(s => /wallet|fund|balance|payment|account|money|credit/i.test(s))
 	const segment = (moneyTransfer && "transfer") || segments.find(s => MONEY.test(s)) || segments.find(s => ABUSE.test(s))
 	if (!segment || hasRole(route)) return null
+	// /views/table/:id/order, /workspace/:id/order: the last word "order" after an id or a collection is a sort order
+	const last = route.path.split("/").filter(Boolean).at(-1) ?? ""
+	if (segment.toLowerCase() === "order" && last.toLowerCase() === "order" && !/shop|cart|basket|store|checkout|purchase/i.test(route.path)) return null
 	// /invites/:token/accept: the token gates it, one use per token
 	if (/[:{]\w*(token|code|secret|hash)/i.test(route.path)) return null
 	if (route.middleware.some(m => GUARD.test(m)) || guardedInCode(route, route.fn, route.fnPath)) return null

@@ -1,0 +1,30 @@
+name: benchmark
+
+# scans the pinned apps in bench/corpus.json; fails when a reviewed true positive is lost
+on:
+  pull_request:
+    paths: ["tool/src/**", "tool/bin/**", "bench/**"]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+      - run: npm ci
+        working-directory: tool
+      - run: node bench/run.js | tee bench-report.txt
+        shell: bash
+      - if: always()
+        run: tail -5 bench-report.txt >> "$GITHUB_STEP_SUMMARY"

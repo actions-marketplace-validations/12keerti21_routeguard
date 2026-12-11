@@ -36,6 +36,13 @@ function anyOrigin(origin) {
 }
 
 // API8 (and API2 for tokens): settings that hold for the whole app, read once per file
+// res.status(500).send(…) → "res"
+function chainRootName(node) {
+	let n = node
+	while (n && (isMemberNode(n) || isCallNode(n))) n = isMemberNode(n) ? n.object : n.callee
+	return n?.type === "Identifier" ? n.name : null
+}
+
 export function misconfig(root) {
 	const findings = []
 	let createsApp = null
@@ -178,12 +185,15 @@ export function misconfig(root) {
 			}
 
 			// res.json({ err }) / res.send(err.stack): internals in the answer
-			if (/^(send|json)$/.test(name)) {
+			// res.send, reply.send, ctx.json: not process.send to a parent process or repository.send to a queue
+			const receiver = isMemberNode(n.callee) ? (chainRootName(n.callee.object) ?? "") : ""
+			if (/^(send|json)$/.test(name) && /^(res|response|reply|ctx|c|h|resp)$/.test(receiver)) {
 				let stack = null
 				let raw = false
 				for (const arg of n.arguments) {
 					walk(arg, a => {
-						if (isMemberNode(a) && a.property?.name === "stack") stack = a
+						// err.stack, not Resource.stack({ id }) or album.stack
+						if (isMemberNode(a) && a.property?.name === "stack" && a.object?.type === "Identifier" && ERROR_NAME.test(a.object.name)) stack = a
 					})
 					if (arg.type === "Identifier" && ERROR_NAME.test(arg.name)) raw = true
 					if (arg.type === "ObjectExpression" && arg.properties.some(p => p.value?.type === "Identifier" && ERROR_NAME.test(p.value.name))) raw = true
